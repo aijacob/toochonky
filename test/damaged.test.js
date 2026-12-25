@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { explain, shrink } from '../src/index.js';
 import { Zip } from '../src/zip.js';
 import { file, sample } from './tools.js';
+import { parseXml, serialize } from '../src/xml.js';
 
 const KNOWN = ['damaged', 'locked', 'restricted', 'signed', 'unsupported', 'too-big', 'too-long', 'old', 'empty'];
 const random = (seed) => () => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 8) / 2 ** 24;
@@ -42,4 +43,14 @@ test('nonsense with a familiar name', async () => {
   const r = random(5), junk = Uint8Array.from({ length: 5000 }, () => Math.floor(r() * 256));
   for (const name of ['a.pdf', 'a.pptx', 'a.jpg', 'a']) await survives(junk, name, 1000);
   await assert.rejects(shrink(new Uint8Array(0), { name: 'a.pdf', max: 10 }), { code: 'empty' });
+});
+
+test('a small file that is broken at the end cannot keep it busy', () => {
+  // unclosed tags and comments after the last ">" used to take hours
+  for (const junk of ['<', '<!--', '<a ', '<a b="', '<![CDATA[', '<?x ', '</a ']) {
+    const src = `<a><b c="1">Total 5</b></a>${junk.repeat(Math.ceil(300_000 / junk.length))}`, t = Date.now(), root = parseXml(src);
+    assert.ok(Date.now() - t < 10_000, junk);
+    assert.equal(root.children[0].children[0].children[0].text, 'Total 5');
+    assert.equal(serialize(root), src, junk);
+  }
 });
