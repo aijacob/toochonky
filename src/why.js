@@ -30,7 +30,7 @@ function upright(i, b) {
 
 /** Returns { label, size, parts: [{ name, size, note }], big: [{ name, size, note }], facts: [text], headline } */
 export async function explain(bytes, { name = '', path, blob, password, size = bytes.length } = {}) {
-  const s = sniff(bytes, name), end = (type, x) => { const parts = x.parts.filter((p) => p.size > size * 0.004).sort((a, b) => b.size - a.size); return { kind: s.kind, type, label: LABEL[type] ?? type, size, big: [], facts: [], ...x, parts, headline: x.headline ?? head(parts, size) }; };
+  const s = sniff(bytes, name), end = (type, x) => { const parts = x.parts.filter((p) => p.size > size * 0.004).sort((a, b) => b.size - a.size), big = (x.big ?? []).filter((b) => b.size > size * 0.01); return { kind: s.kind, type, label: LABEL[type] ?? type, size, facts: [], ...x, parts, big, headline: x.headline ?? head(parts, size) }; };
   const head = (parts, total) => (parts.length ? `${share(parts[0].size, total)} of it is ${lower(parts[0].name)}.` : '');
 
   if (s.kind === 'pdf') {
@@ -70,9 +70,9 @@ export async function explain(bytes, { name = '', path, blob, password, size = b
     return end(o.kind, { parts, facts: o.kind === 'pptx' ? [count(o.slides.length, 'slide')] : [], big: list.slice(0, 10), headline: top?.name === 'Pictures' && heavy > size * 0.3 ? `${share(heavy, size)} of it is ${heavyN === 1 ? 'a picture' : `${heavyN} pictures`} with ${most >= 4 ? 'far more detail than' : 'more detail than'} ${o.kind === 'pptx' ? 'the slide' : 'the page'} ${most >= 4 ? 'can show' : 'needs'}.` : undefined });
   }
   if (s.kind === 'image') {
-    const i = upright(imageInfo(bytes), bytes), type = i.type, meta = Math.min(i.extra ?? 0, size), mp = (i.w * i.h) / 1e6, bpp = i.w ? ((size - meta) * 8) / (i.w * i.h) : 0;
-    const headline = !i.w ? '' : type === 'bmp' ? 'BMP files are not packed at all.' : type === 'png' && bpp > 8 ? 'It is a photo saved as a PNG, which is made for screenshots.' : meta > size * 0.3 ? `${share(meta, size)} of it is hidden camera data, not picture.` : mp > 8.4 ? `It is ${pixels(i.w, i.h)} pixels, more than a 4K screen can show.` : bpp > 4 && type === 'jpg' ? 'It was saved at a higher quality than eyes can tell.' : `It is ${pixels(i.w, i.h)} pixels.`;
-    return end(type, { headline, facts: i.w ? [`${pixels(i.w, i.h)} pixels`] : [], parts: [{ name: 'Picture', size: size - meta, note: '' }, { name: 'Hidden data', size: meta, note: 'camera details, previews, edit history' }] });
+    const i = upright(imageInfo(bytes), bytes), type = i.type, icc = Math.min(i.icc ?? 0, size), meta = Math.min((i.extra ?? 0) - icc, size - icc), mp = (i.w * i.h) / 1e6, bpp = i.w ? ((size - meta - icc) * 8) / (i.w * i.h) : 0;
+    const headline = !i.w ? '' : type === 'bmp' ? 'BMP files are not packed at all.' : type === 'png' && bpp > 8 ? 'It is a photo saved as a PNG, which is made for screenshots.' : meta > size * 0.3 ? `${share(meta, size)} of it is hidden camera data, not picture.` : icc > size * 0.3 ? `${share(icc, size)} of it is a colour profile, not picture.` : mp > 8.4 ? `It is ${pixels(i.w, i.h)} pixels, more than a 4K screen can show.` : bpp > 4 && type === 'jpg' ? 'It was saved at a higher quality than eyes can tell.' : `It is ${pixels(i.w, i.h)} pixels.`;
+    return end(type, { headline, facts: i.w ? [`${pixels(i.w, i.h)} pixels`] : [], parts: [{ name: 'Picture', size: size - meta - icc, note: '' }, { name: 'Hidden data', size: meta, note: 'camera details, previews, edit history' }, { name: 'Colour profile', size: icc, note: 'says how the colours should look' }] });
   }
   if (s.kind === 'gif') {
     const g = gifInfo(bytes), n = g.frames.length;

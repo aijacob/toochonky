@@ -1,0 +1,15 @@
+* text=auto eol=lf
+*.pdf binary
+*.pptx binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.heic binary
+*.bmp binary
+*.gif binary
+*.gz binary
+*.woff2 binary
+docs/index.html linguist-generated
+docs/worker.js linguist-generated
+docs/media.js linguist-generated
+licenses/** linguist-vendored

@@ -9,12 +9,13 @@ import { createRequire } from 'node:module';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Zip } from '../../src/zip.js';
+import { parseSize } from '../../src/size.js';
 
 let pw;
 for (const from of [import.meta.url, `file://${process.env.PLAYWRIGHT_FROM ?? '/usr/lib/node_modules/'}`]) try { pw = createRequire(from)('playwright'); break; } catch { /* try the next place */ }
 if (!pw) { console.error('Playwright is missing. Run: npm install --no-save playwright'); process.exit(1); }
 
-const root = fileURLToPath(new URL('../../docs/', import.meta.url)), files = fileURLToPath(new URL('../files/', import.meta.url)), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const root = fileURLToPath(new URL('../../docs/', import.meta.url)), files = fileURLToPath(new URL('../files/', import.meta.url)), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.css': 'text/css' };
 const server = createServer(async (q, s) => { try { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const b = await readFile(join(root, p)); s.writeHead(200, { 'content-type': TYPES[extname(p)] ?? 'application/octet-stream' }); s.end(b); } catch { s.writeHead(404); s.end(); } });
 await new Promise((ok) => server.listen(0, ok));
 const home = `http://localhost:${server.address().port}/`, browser = await pw.chromium.launch(process.argv[2] ? { executablePath: process.argv[2] } : {});
@@ -31,7 +32,7 @@ const done = (p) => p.waitForFunction(() => { const c = document.documentElement
 const pick = async (p, ...names) => { await p.setInputFiles('.drop input', names.map((n) => (n.includes('/') ? n : join(files, n)))); await done(p); };
 const limit = async (p, text) => { await p.fill('#limit', text); await p.press('#limit', 'Enter'); };
 const saved = async (p, button) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click(button)]); return { name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync(await d.path())) }; };
-const step = async (name, fn) => { const t = Date.now(); await fn(); console.log(`ok  ${name} (${Date.now() - t} ms)`); };
+const only = process.env.ONLY, step = async (name, fn) => { if (only && !name.includes(only)) return; const t = Date.now(); await fn(); console.log(`ok  ${name} (${Date.now() - t} ms)`); };
 
 try {
   await step('nothing sticks out sideways, from small phones to big screens', async () => {
@@ -41,6 +42,10 @@ try {
   await step('the sample deck: squeezed, compared, saved', async () => {
     const p = await open(); await p.click('.try >> nth=0'); await done(p);
     assert.match(await p.textContent('.weight'), /^\d+ KB$/); assert.ok(await p.evaluate(() => document.documentElement.classList.contains('fits')));
+    // The bar has to say the same as the list under it, and both the same as the big number
+    const was = readFileSync(join(root, 'samples/old-port-office-refit.pptx')).length, seen = await p.evaluate(() => { const bar = document.querySelector('.bar'); return { bar: [...bar.children].map((s) => [s.what, s.getBoundingClientRect().width / bar.clientWidth]), list: [...document.querySelectorAll('.parts li')].filter((l) => l.offsetWidth).map((l) => [l.what, l.lastChild.textContent]), all: document.querySelector('.weight').textContent }; });
+    assert.ok(seen.list.length > 1); for (const [name, size] of seen.list) { const drawn = seen.bar.find(([n]) => n === name)?.[1] ?? 0; assert.notEqual(size, '0 B'); assert.ok(Math.abs(drawn - parseSize(size).max / was) < 0.004, `${name}: ${size}, drawn as ${Math.round(drawn * was)}`); }
+    assert.ok(Math.abs(seen.bar.reduce((a, [, w]) => a + w, 0) - parseSize(seen.all).max / was) < 0.004);
     assert.equal(await p.locator('.cmp img').count(), 2); assert.match(await p.textContent('.cmp .steps'), /Picture on slide/);
     await p.click('.cmp button[aria-label="Next"]'); await p.click('.cmp .zoom'); await p.waitForFunction(() => document.querySelector('.cmp .layers').offsetWidth > document.querySelector('.cmp .view').offsetWidth, null, { timeout: 10000 });
     const f = await saved(p, '.now a.button'); assert.equal(f.name, 'old-port-office-refit-small.pptx'); assert.ok(f.bytes.length <= 1e6); assert.ok(Zip.read(f.bytes).has('ppt/presentation.xml'));
@@ -86,6 +91,19 @@ try {
   await step('a lost connection is said out loud', async () => {
     const p = await open(); const before = problems.length; await limit(p, '100 KB'); await p.context().setOffline(true); await pick(p, 'jpeg2000.pdf');
     assert.match(await p.textContent('.said'), /could not be loaded/); await p.context().setOffline(false); problems.length = before; await limit(p, '90 KB'); await p.waitForFunction(() => document.documentElement.classList.contains('busy')); await done(p); assert.ok(await p.evaluate(() => document.documentElement.classList.contains('fits'))); await p.context().close();
+  });
+
+  await step('after one use, the page works without internet', async () => {
+    const p = await open(); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }); await limit(p, '100 KB'); await pick(p, 'turned.jpg');
+    const stored = () => p.evaluate(async () => { let n = 0; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) if (/codecs\/|media\.js/.test(r.url)) n++; return n; });
+    for (let i = 0; await stored() < 7; i++) { assert.ok(i < 100, 'the parts are stored for later'); await p.waitForTimeout(300); }
+    await p.context().setOffline(true); await p.reload(); await limit(p, '90 KB'); await pick(p, 'jpeg2000.pdf'); assert.ok(await p.evaluate(() => document.documentElement.classList.contains('fits')), await p.textContent('.now')); await p.context().close();
+  });
+
+  await step('files shared from another app arrive', async () => { // Android sends them as a form to the address in the manifest
+    const p = await open(); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }); await limit(p, '40 KB'); const b64 = readFileSync(join(files, 'screen.png')).toString('base64');
+    const to = await p.evaluate(async (b) => { const f = new FormData(); f.append('files', new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], 'Résumé 1.png', { type: 'image/png' })); const { share_target: t } = await (await fetch('manifest.webmanifest')).json(); return (await fetch(t.action, { method: t.method, body: f })).url; }, b64);
+    await p.goto(to); await done(p); assert.match(await p.textContent('.name'), /Résumé 1\.png/); assert.ok(!p.url().includes('shared')); await p.context().close();
   });
 
   await step('the single file works from disk, without internet', async () => {

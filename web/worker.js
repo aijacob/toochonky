@@ -47,6 +47,14 @@ host.picture = async (bytes) => { // formats only the browser knows, such as AVI
   return raster(b.width, b.height, 4, new Uint8Array(c.getImageData(0, 0, b.width, b.height).data.buffer));
 };
 
+/** Stands in for a file that this browser will not let a worker read. The page has sent the bytes instead. */
+class Held {
+  constructor(b, name = '', type = '') { Object.assign(this, { b, name, type, size: b.byteLength }); }
+  slice(from, to) { return new Held(this.b.slice(from, to)); }
+  async arrayBuffer() { return this.b.slice(0); }
+}
+const revive = (x) => (x?.held ? new Held(x.held, x.name, x.type) : Array.isArray(x) ? x.map(revive) : x);
+
 /** What a kind of file needs. Fetched up front, so a lost connection is noticed before the work starts. */
 const JPG = ['mozjpeg_dec', 'mozjpeg_enc'], NEEDS = { pdf: ['pdfium', ...JPG], zip: JPG, image: JPG };
 const ready = (kind) => Promise.all((NEEDS[kind] ?? []).map((n) => host.wasm(n)));
@@ -61,7 +69,7 @@ async function load(file) {
 const whole = (b) => (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b : b.slice());
 function pack(r) {
   const { raw, bytes, ...rest } = r, out = { ...rest, looks: verdict(r), pairs: [], pages: 0, bad: [] }, move = [];
-  if (r.status !== 'already') { out.bytes = whole(bytes); move.push(out.bytes.buffer); }
+  if (r.status !== 'already' && !r.untouched) { out.bytes = whole(bytes); move.push(out.bytes.buffer); }
   if (raw?.kind === 'pdf') { out.pages = raw.pages; out.bad = [...(raw.check?.bad ?? [])]; out.show = [...new Set(raw.pics.filter((p) => p.used && p.use).sort((a, b) => b.page - a.page).flatMap((p) => p.use.pages))].slice(0, 200); } else if (raw?.office) for (const p of raw.pics.filter((p) => p.used).sort((a, b) => b.page - a.page || b.w * b.h - a.w * a.h).slice(0, 6)) out.pairs.push({ label: p.where[0] ?? '', before: new Blob([p.data]), after: new Blob([raw.office.zip.get(p.name)]) });
   if (raw && ['image', 'gif'].includes(r.kind)) Object.assign(out, { w: raw.w, h: raw.h, was: { w: raw.was.w, h: raw.was.h } });
   if (r.kind === 'video') Object.assign(out, { w: raw.plan.w, h: raw.plan.h, was: { w: raw.info.video.w, h: raw.info.video.h }, silent: raw.silent });
@@ -92,10 +100,11 @@ const todo = {
 };
 
 self.onmessage = async ({ data: m }) => {
-  if (m.code) { own = URL.createObjectURL(m.code); return; }
+  if (m.code) { own = URL.createObjectURL(m.code); new Blob(['x']).arrayBuffer().then(() => postMessage({ reads: true }), () => postMessage({ reads: false })); return; }
   if (m.have) { const w = wait.get(m.have); if (m.err) { w?.fail(Object.assign(new Error(m.err), { code: 'offline' })); asked.delete(m.have); compiled.delete(m.have); if (m.have === 'media') media = null; } else w?.ok(m.it); return; }
   if (m.check) { check(compare, m.check, (r) => postMessage(r)); return; }
   if (helper) { answer(table, m, (r) => postMessage(r)); return; }
+  for (const k of ['file', 'files', 'before', 'after']) if (m[k]) m[k] = revive(m[k]);
   let last = 0;
   const onProgress = (p) => { const t = performance.now(); if (t - last > 60) { last = t; postMessage({ id: m.id, progress: p }); } };
   try { const [ok, move = []] = await todo[m.do](m, onProgress); postMessage({ id: m.id, ok }, move); } catch (e) { if (!e.code) console.error(e); postMessage({ id: m.id, err: { code: e.code ?? 'error', message: e.code ? e.message : `Something went wrong with this file. ${e.message}` } }); }

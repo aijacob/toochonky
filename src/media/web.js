@@ -1,10 +1,10 @@
 // Video and sound in the browser, through its own encoder (WebCodecs). Same plan as the command line, different engine.
-import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp3OutputFormat, Mp4OutputFormat, Output, Quality, WebMOutputFormat, canEncodeAudio, canEncodeVideo } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, BufferSource, BufferTarget, Conversion, Input, Mp3OutputFormat, Mp4OutputFormat, Output, Quality, WebMOutputFormat, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { registerMp3Encoder } from '@mediabunny/mp3-encoder';
 import { planAudio, planVideo } from './plan.js';
 
 const fail = (code, text) => { throw Object.assign(new Error(text), { code }); };
-const open = (blob) => new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+const open = (blob) => new Input({ source: blob instanceof Blob ? new BlobSource(blob) : new BufferSource(blob.b), formats: ALL_FORMATS });
 
 export async function measure(blob) {
   const input = open(blob);

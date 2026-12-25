@@ -51,6 +51,10 @@ export const attr = (n, name) => {
 export const dropAttr = (attrs, pattern) =>
   attrs.replace(new RegExp(`\\s(?:${pattern})\\s*=\\s*(?:"[^"]*"|'[^']*')`, 'g'), '');
 
+/** Goes over the entries of a list file, like relationships, as text. Works whatever quotes and spacing its writer used. */
+export const entries = (src, tag, fn) => src.replace(new RegExp(`<(?:\\w+:)?${tag}\\s(?:[^>"']|"[^"]*"|'[^']*')*>(?:\\s*</(?:\\w+:)?${tag}\\s*>)?`, 'g'), (m) => fn(m));
+export const setAttr = (el, name, value) => el.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"[^"]*"|'[^']*')`), (_, a) => `${a}"${escapeXml(value)}"`);
+
 export const local = (n) => (n.name ? n.name.slice(n.name.indexOf(':') + 1) : '');
 
 /** Depth-first walk. Return false from the visitor to skip a node's children. */

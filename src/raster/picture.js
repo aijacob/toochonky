@@ -54,6 +54,9 @@ async function pixels(src) {
 }
 export const forget = () => { kept.clear(); held = 0; };
 
+/** How much smaller a picture gets at a level. `least`: pixels its longer side must keep, for books that show pictures at their own size. */
+const scaleOf = (src, p) => (src.fixed ? 1 : Math.min(1, Math.max(p.dpi / src.dpi, (src.least ?? 0) / Math.max(src.w, src.h))));
+
 /** Facts that do not depend on the level. */
 export async function studyPicture(src) {
   const img = await pixels(src), t = character(img), alpha = !!src.png && img.n === 4;
@@ -66,7 +69,7 @@ export async function studyPicture(src) {
  */
 export async function encodePicture(src, p) {
   let img = src.fresh ? raster(src.w, src.h, src.n, src.samples) : await pixels(src);
-  const s = src.fixed ? 1 : Math.min(1, p.dpi / src.dpi), { study } = src;
+  const s = scaleOf(src, p), { study } = src;
   const grey = !src.plain && !study.alpha && (study.grey || (p.level >= 6 && study.greyish));
   let best = null;
   const offer = (c, bias = 1) => { if (c && (!best || c.size * bias < best.size * best.bias)) best = { ...c, bias }; };
@@ -135,7 +138,7 @@ async function swatch(src, k) {
 
 /** Names the method `encodePicture` uses at a level. Sizes change smoothly within one method and jump between two. */
 export function manner(src, p) {
-  const { study } = src, s = src.fixed ? 1 : Math.min(1, p.dpi / src.dpi), l = p.level;
+  const { study } = src, s = scaleOf(src, p), l = p.level;
   if (study.written && p.ink && src.layers !== false && src.dpi > 90) return `split${l >= 11 ? 3 : l >= 8 ? 2 : 1}`;
   const picky = study.graphic || study.alpha;
   return `${(study.graphic ? Math.min(1, s * 1.35) : s) < 0.9 ? 'small' : 'full'}${l >= 6 && study.greyish ? 'g' : ''}${picky ? (l >= 11 ? 4 : l >= 9 ? 3 : l >= 8 ? 2 : l >= 4 ? 1 : 0) : ''}`;
@@ -143,7 +146,7 @@ export function manner(src, p) {
 
 /** Roughly how many bytes `encodePicture` would return, at a fraction of the work. */
 export async function estimatePicture(src, p) {
-  const { study } = src, grey = !src.plain && (study.grey || (p.level >= 6 && study.greyish)), s = src.fixed ? 1 : Math.min(1, p.dpi / src.dpi);
+  const { study } = src, grey = !src.plain && (study.grey || (p.level >= 6 && study.greyish)), s = scaleOf(src, p);
   if (study.written && p.ink && src.layers !== false && src.dpi > 90) { // three strips: top, middle and bottom of the page
     const img = await pixels(src), row = img.w * img.n, each = Math.max(48, Math.min(Math.floor(img.h / 3), Math.floor((img.h * 0.08) / 16) * 16)), o = new Uint8Array(row * each * 3);
     [0.12, 0.44, 0.76].forEach((at, i) => { const y = Math.min(img.h - each, Math.floor(img.h * at)); o.set(img.d.subarray(y * row, (y + each) * row), i * each * row); });

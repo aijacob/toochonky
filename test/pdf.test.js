@@ -66,6 +66,11 @@ test('old versions and leftovers go, and the report names them', async () => {
   assert.ok(near(colour(await drawn(r.bytes), 0.2, 0.2, 0.8, 0.8), [0, 128, 0], 2));
 });
 
+test('the result is never bigger than the original', async () => {
+  const b = file('words.pdf'), first = await shrink(b, { name: 'w.pdf', max: 300 }), again = await shrink(first.bytes, { name: 'w.pdf', max: 300 });
+  assert.equal(again.status, 'closest'); assert.equal(again.bytes, first.bytes); assert.equal(again.after, first.after);
+});
+
 test('without a limit it stops before anyone could tell', async () => {
   const r = await shrink(sample('signed-contract-scan.pdf'), {});
   assert.equal(r.status, 'done'); assert.ok(r.like > 0.98); assert.ok(r.after < r.before / 3);

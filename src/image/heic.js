@@ -18,11 +18,11 @@ async function hushed(fn) {
 
 export const decodeHeic = (bytes) => hushed(() => decode(bytes));
 async function decode(bytes) {
-  const m = await lib(), dec = new m.HeifDecoder(), img = dec.decode(bytes)[0];
+  const m = await lib(), dec = new m.HeifDecoder(), all = dec.decode(bytes), img = all.find((x) => x.is_primary()) ?? all[0]; // one file can hold several, such as both halves of a 3D photo
   if (!img) throw new Error('This HEIC photo is damaged');
   const w = img.get_width(), h = img.get_height();
   const out = await new Promise((ok, fail) => img.display({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }, (r) => (r ? ok(r) : fail(new Error('This HEIC photo is damaged')))));
-  img.free?.();
+  for (const x of all) x.free?.();
   return opaque(raster(w, h, 4, new Uint8Array(out.data.buffer)));
 }
 

@@ -1,14 +1,14 @@
 // A single photo or screenshot, made to fit. Lossless savings first, then a little less quality,
 // then fewer pixels, always in the order you would notice last.
 import { concat, crc32, fromLatin1, latin1, view } from '../bytes.js';
-import { inflate } from '../inflate.js';
 import { decodeJpeg, encodeJpeg, iccOf, jpegInfo, stripJpeg, withIcc } from '../raster/jpeg.js';
-import { decodePng, encodePalettePng, encodePng, pngInfo } from '../raster/png.js';
+import { decodePng, dressPng, encodePalettePng, encodePng, pngExtras, pngInfo } from '../raster/png.js';
+import { converter, isPlain, mixInk, spaceOf } from '../raster/icc.js';
 import { quantize } from '../raster/quantize.js';
 import { character, fitWithin, isGrey, raster, resize, toGray } from '../raster/resample.js';
 import { likeness } from '../raster/metrics.js';
 import { patchwork } from '../raster/picture.js';
-import { decodeWebp, encodeWebp, webpInfo } from './webp.js';
+import { decodeWebp, dressWebp, encodeWebp, webpExtras, webpInfo } from './webp.js';
 import { decodeHeic, heicIcc } from './heic.js';
 import { bmpInfo, decodeBmp } from './bmp.js';
 
@@ -35,9 +35,6 @@ export function turn(img, o) {
   }
   return raster(W, H, n, out);
 }
-
-const pngIcc = (b, info) => { const c = info.chunks.find((x) => x.type === 'iCCP'); if (!c) return null; let p = c.at; while (b[p]) p++; try { return inflate(b.subarray(p + 2, c.at + c.len)); } catch { return null; } };
-const iccSegment = (icc) => (icc && icc.length < 6000 ? concat([Uint8Array.of(0xff, 0xe2, (icc.length + 16) >> 8, (icc.length + 16) & 255), fromLatin1('ICC_PROFILE\0'), Uint8Array.of(1, 1), icc]) : null);
 
 /** Steps down for photos: most megapixels kept, quality. */
 const PHOTO = [[1e9, 92], [1e9, 88], [40, 86], [24, 84], [16, 82], [12, 80], [10, 77], [8, 74], [6.5, 72], [5, 70], [4, 68], [3.2, 66], [2.5, 64], [2, 62], [1.6, 60], [1.25, 58], [1, 56], [0.8, 54], [0.62, 52], [0.48, 50], [0.37, 48], [0.28, 46], [0.21, 43], [0.16, 40], [0.12, 37], [0.085, 34], [0.06, 30], [0.04, 26], [0.026, 22], [0.016, 18], [0.009, 14]];
@@ -123,17 +120,22 @@ export function pad(b, type, min) {
 
 export async function decodeAny(b, info = imageInfo(b), foreign = null) {
   try { return await decode(b, info, foreign); } catch (e) {
-    if (e?.code) throw e;
+    if (e?.code || e instanceof ReferenceError) throw e;
     if (e instanceof RangeError && /alloc|length|size/i.test(e.message)) throw Object.assign(new Error('This picture needs more memory than there is here.'), { code: 'too-big' });
-    throw Object.assign(new Error('This picture is damaged. Part of it cannot be read.'), { code: 'damaged' });
+    throw Object.assign(new Error('This picture is damaged. Part of it cannot be read.', { cause: e }), { code: 'damaged' });
   }
 }
+/** `icc`: the colour profile, if it makes a difference. `up`: a note about which way is up that has not been followed yet. */
 async function decode(b, info, foreign) {
-  if (info.type === 'jpg') return { img: turn(await decodeJpeg(b, info), info.orientation), icc: iccOf(b) };
-  if (info.type === 'png') return { img: decodePng(b), icc: iccSegment(pngIcc(b, info)) };
-  if (info.type === 'webp') return { img: await decodeWebp(b), icc: null };
+  if (info.type === 'jpg') {
+    const icc = iccOf(b), raw = await decodeJpeg(b, info), flip = info.adobe !== null; // Adobe programs store print colours upside down
+    if (raw.n === 4) return { img: turn((icc && spaceOf(icc) === 'CMYK' && converter(icc)?.(raw, flip)) || mixInk(raw, flip), info.orientation), icc: null, print: true };
+    return { img: turn(raw, info.orientation), icc };
+  }
+  if (info.type === 'png') return { img: decodePng(b), ...pngExtras(b, info) };
+  if (info.type === 'webp') return { img: await decodeWebp(b), ...webpExtras(b) };
   if (info.type === 'bmp') return { img: decodeBmp(b), icc: null };
-  if (info.type === 'heic') return { img: await decodeHeic(b), icc: iccSegment(heicIcc(b)) };
+  if (info.type === 'heic') { const icc = heicIcc(b); return { img: await decodeHeic(b), icc: icc && !isPlain(icc) ? icc : null }; }
   if (foreign) return { img: await foreign(b), icc: null };
   throw Object.assign(new Error('This kind of picture cannot be opened here'), { code: 'unsupported' });
 }
@@ -146,38 +148,45 @@ export async function shrinkImage(input, { max, min = 0, to, keep = false, onPro
   const info = imageInfo(input);
   onProgress({ step: 'open', done: 0, total: 1 });
   if (info.animated) throw Object.assign(new Error(info.type === 'png' ? 'Animated PNG files are not supported yet.' : 'Animated WebP files are not supported yet.'), { code: 'unsupported' });
-  const { img, icc } = await decodeAny(input, info, foreign), notes = [], native = ['jpg', 'png', 'webp'].includes(info.type), looks = character(img), want = to ?? (native ? info.type : looks.graphic && info.type === 'bmp' ? 'png' : 'jpg');
-  const room = max ? max - 60 : Infinity, was = { w: img.w, h: img.h };
-  const done = (r, type) => { const bytes = min ? pad(r.bytes, type, min) : r.bytes; return { kind: 'image', type, from: info.type, before: input.length, after: bytes.length, bytes, fits: !max || bytes.length <= max, short: min && bytes.length < min, w: r.w, h: r.h, was, like: r.like ?? 1, level: r.i ?? 0, notes, icc: !!icc, extra: info.extra }; };
+  const got = await decodeAny(input, info, foreign), notes = [], native = ['jpg', 'png', 'webp'].includes(info.type), looks = character(got.img), want = to ?? (native ? info.type : looks.graphic && info.type === 'bmp' ? 'png' : 'jpg');
+  let { img, icc, up = 1, notes: hints = [] } = got;
+  if (want === 'jpg' && up > 1) { img = turn(img, up); up = 1; } // some programs miss that note in a PNG or WebP, none does in a JPG
+  const was = { w: img.w, h: img.h }, roomy = max ? max - 60 : Infinity;
+  if (got.print) notes.push('print');
+  const done = (r, type) => { const bytes = min ? pad(r.bytes, type, min) : r.bytes; return { kind: 'image', type, from: info.type, before: input.length, after: bytes.length, bytes, fits: !max || bytes.length <= max, short: min && bytes.length < min, w: r.w, h: r.h, was, like: r.like ?? 1, level: r.i ?? 0, notes, extra: (info.extra ?? 0) - (info.icc ?? 0) }; };
 
   // Nothing you could see: camera data out, better packing
   const free = [];
-  if (want === info.type) {
+  if (want === info.type && !got.print) {
     if (want === 'jpg') free.push({ bytes: stripJpeg(input, { keepIcc: true, orientation: info.orientation }), w: img.w, h: img.h, i: 0 });
-    if (want === 'png') { const z = quantize(img, 256); free.push({ bytes: z.exact ? encodePalettePng(img.w, img.h, img.n, z) : encodePng(img), w: img.w, h: img.h, i: 0 }); }
+    if (want === 'png') { const z = quantize(img, 256); free.push({ bytes: dressPng(z.exact ? encodePalettePng(img.w, img.h, img.n, z) : encodePng(img), { icc: icc && spaceOf(icc) === 'RGB' ? icc : null, up, notes: hints }), w: img.w, h: img.h, i: 0 }); }
   }
   free.sort((a, b) => a.bytes.length - b.bytes.length);
   if (free[0] && max && free[0].bytes.length <= max) return done(free[0].bytes.length < input.length ? free[0] : { ...free[0], bytes: input }, want);
 
-  const flat = img.n === 4 ? flatten(img) : img, grey = flat.n === 3 && isGrey(flat, 4) ? toGray(flat) : flat, sharp = looks.graphic;
-  const jpg = async (r, q, quick) => withIcc(await encodeJpeg(r, { q: Math.min(94, q + (sharp ? 4 : 0)), sharp: sharp && !quick && q > 62, quick }), r.n === 1 ? null : icc);
+  // A profile that is heavy for this limit, or made for grey, is worked into the colours instead of carried along
+  if (icc && (spaceOf(icc) !== 'RGB' || icc.length > Math.max(700, Math.min(roomy, 1e6) * 0.04))) { img = converter(icc)?.(img) ?? img; icc = null; hints = []; }
+  const extras = { icc, up, notes: hints }, flat = img.n === 4 ? flatten(img) : img, grey = flat.n === 3 && isGrey(flat, 4) ? toGray(flat) : flat, sharp = looks.graphic;
+  const tail = (want === 'jpg' ? withIcc(new Uint8Array(4), icc).length - 4 : want === 'png' ? dressPng(new Uint8Array(40), extras).length - 40 : icc || up > 1 ? (icc?.length ?? 0) + 90 : 0), room = roomy - tail;
+  const dress = (r, type) => ({ ...r, bytes: type === 'jpg' ? withIcc(r.bytes, grey.n === 1 ? null : icc) : type === 'png' ? dressPng(r.bytes, extras) : dressWebp(r.bytes, extras, r.w, r.h) });
+  const jpg = (r, q, quick) => encodeJpeg(r, { q: Math.min(94, q + (sharp ? 4 : 0)), sharp: sharp && !quick && q > 62, quick });
   const judge = (r, decode) => decode.then((d) => ({ ...r, like: likeness(flat, d) }));
   if (!max) { // no limit given: stop well before anyone would notice
     const r = want === 'png' ? { ...(() => { const z = quantize(img, 256, { dither: looks.flatness > 0.6 ? 0 : 0.75 }); return { bytes: encodePalettePng(img.w, img.h, img.n, z), w: img.w, h: img.h }; })() } : { bytes: want === 'webp' ? await encodeWebp(img, { q: 84 }) : await jpg(grey, 82), w: img.w, h: img.h };
-    const pick = [{ ...r, lossy: true }, ...free].sort((a, b) => a.bytes.length - b.bytes.length)[0];
+    const pick = [{ ...dress(r, want), lossy: true }, ...free].sort((a, b) => a.bytes.length - b.bytes.length)[0];
     if (pick.bytes.length >= input.length * 0.97 && want === info.type) return done({ bytes: input, w: img.w, h: img.h }, want);
     if (!pick.lossy) return done(pick, want);
     const seen = want === 'jpg' ? await decodeJpeg(pick.bytes) : want === 'webp' ? await decodeWebp(pick.bytes) : decodePng(pick.bytes);
     return done({ ...pick, i: 1, like: likeness(flat, seen.n === 4 ? flatten(seen) : seen) }, want);
   }
-  if (want === 'webp') { const r = await descend(img, room, (x, q, quick) => encodeWebp(x, { q, quick }), onProgress); return done(await judge(r, decodeWebp(r.bytes).then((d) => (d.n === 4 ? flatten(d) : d))), 'webp'); }
-  if (want === 'jpg') { if (img.n === 4) notes.push('flattened'); const r = await descend(grey, room, jpg, onProgress); return done(await judge(r, decodeJpeg(r.bytes)), 'jpg'); }
+  if (want === 'webp') { const r = await descend(img, room, (x, q, quick) => encodeWebp(x, { q, quick }), onProgress); return done(dress(await judge(r, decodeWebp(r.bytes).then((d) => (d.n === 4 ? flatten(d) : d))), 'webp'), 'webp'); }
+  if (want === 'jpg') { if (img.n === 4) notes.push('flattened'); const r = await descend(grey, room, jpg, onProgress); return done(dress(await judge(r, decodeJpeg(r.bytes)), 'jpg'), 'jpg'); }
   const p = await descendPng(img, room, looks, onProgress), P = await judge(p, Promise.resolve(decodePng(p.bytes)).then((d) => (d.n === 4 ? flatten(d) : d)));
-  if (to === 'png' || keep || img.n === 4 || (P.fits && P.like > 0.965)) return done(P, 'png');
+  if (to === 'png' || keep || img.n === 4 || (P.fits && P.like > 0.965)) return done(dress(P, 'png'), 'png');
   // A photo saved as PNG has to give up a lot to get small. As a JPG it keeps nearly everything.
-  const j = await descend(grey, room, jpg, onProgress), J = await judge(j, decodeJpeg(j.bytes));
-  if (J.fits && (!P.fits || J.like > P.like + 0.01 || J.w > P.w * 1.2)) { notes.push('png-to-jpg'); return done(J, 'jpg'); }
-  return done(P, 'png');
+  const j = await descend(turn(grey, up), roomy - (withIcc(new Uint8Array(4), icc).length - 4), jpg, onProgress), J = await judge(j, decodeJpeg(j.bytes).then((d) => turn(d, [0, 1, 2, 3, 4, 5, 8, 7, 6][up])));
+  if (J.fits && (!P.fits || J.like > P.like + 0.01 || J.w > P.w * 1.2)) { notes.push('png-to-jpg'); return done(dress(J, 'jpg'), 'jpg'); }
+  return done(dress(P, 'png'), 'png');
 }
 
 /** Put a see-through picture on white. */

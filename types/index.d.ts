@@ -5,7 +5,7 @@ export interface Options {
   to?: 'jpg' | 'png' | 'webp';
   /** Never change the file type. */
   keep?: boolean;
-  /** Go ahead with a PDF that is digitally signed, or whose author has blocked changes. */
+  /** Go ahead with a file that is digitally signed, or a PDF whose author has blocked changes. */
   anyway?: boolean;
   /** Opens a PDF that is locked with a password. The result has none. */
   password?: string;

@@ -1,7 +1,8 @@
 import initEnc from '@jsquash/jpeg/codec/enc/mozjpeg_enc.js';
 import initDec from '@jsquash/jpeg/codec/dec/mozjpeg_dec.js';
 import { host } from '../host.js';
-import { concat } from '../bytes.js';
+import { concat, fromLatin1 } from '../bytes.js';
+import { isPlain } from './icc.js';
 import { raster, takeChannels, toRgba } from './resample.js';
 import { encodeCmyk } from './jpeg-cmyk.js';
 import { decodeRaw } from './jpeg-raw.js';
@@ -47,14 +48,15 @@ export function jpegInfo(b) {
     if ((m >= 0xe1 && m <= 0xef && m !== 0xee) || m === 0xfe) {
       info.extra += len + 2;
       if (m === 0xe1 && b[s] === 0x45 && b[s + 1] === 0x78) { info.exif = [s + 6, e]; info.orientation = orientation(b, s + 6, e) || info.orientation; }
-      if (m === 0xe2 && b[s] === 0x49 && b[s + 1] === 0x43) info.icc += len;
+      if (m === 0xe2 && b[s] === 0x49 && b[s + 1] === 0x43) info.icc += len + 2;
     }
     p = e;
   }
   return info.w && info.h && info.n ? info : null;
 }
 
-function orientation(b, t, e) {
+/** Which way is up, from the camera data between `t` and `e`. */
+export function orientation(b, t, e) {
   const le = b[t] === 0x49, u16 = (p) => (le ? b[p] | (b[p + 1] << 8) : (b[p] << 8) | b[p + 1]), u32 = (p) => (le ? u16(p) + u16(p + 2) * 65536 : u16(p) * 65536 + u16(p + 2));
   const ifd = t + u32(t + 4), n = u16(ifd);
   if (!(n < 500)) return 0;
@@ -65,11 +67,12 @@ function orientation(b, t, e) {
 const isIcc = (b, p) => b[p + 1] === 0xe2 && b[p + 4] === 0x49 && b[p + 5] === 0x43 && b[p + 6] === 0x43;
 
 /** Smallest possible note that says which way is up. */
-const upright = (o) => Uint8Array.of(0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0);
+export const upNote = (o) => Uint8Array.of(0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0);
+const upright = (o) => concat([Uint8Array.of(0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0), upNote(o)]);
 
 /** Take out camera data, thumbnails and comments without touching the picture itself. */
 export function stripJpeg(b, { keepIcc = false, orientation = 1 } = {}) {
-  const parts = [b.subarray(0, 2)];
+  const parts = [b.subarray(0, 2)], icc = keepIcc && iccOf(b);
   let p = 2, turned = orientation === 1;
   while (p + 4 <= b.length && b[p] === 0xff) {
     const m = b[p + 1];
@@ -78,26 +81,27 @@ export function stripJpeg(b, { keepIcc = false, orientation = 1 } = {}) {
     const e = p + 2 + ((b[p + 2] << 8) | b[p + 3]);
     if (e > b.length || e < p + 4) return b;
     if (!turned && m !== 0xe0) { parts.push(upright(orientation)); turned = true; }
-    if (!((m >= 0xe1 && m <= 0xef && m !== 0xee && !(keepIcc && isIcc(b, p))) || m === 0xfe)) parts.push(b.subarray(p, e));
+    if (!((m >= 0xe1 && m <= 0xef && m !== 0xee && !(icc && isIcc(b, p))) || m === 0xfe)) parts.push(b.subarray(p, e));
     p = e;
   }
   parts.push(b.subarray(p));
   return concat(parts);
 }
 
-/** The colour profile segments, if they are small enough to be worth carrying along. */
-export function iccOf(b, most = 6000) {
+/** The colour profile, or null when there is none, or none that makes a difference. */
+export function iccOf(b) {
   const parts = [];
-  for (let p = 2; p + 4 <= b.length && b[p] === 0xff && b[p + 1] !== 0xda;) { const e = p + 2 + ((b[p + 2] << 8) | b[p + 3]); if (isIcc(b, p)) parts.push(b.subarray(p, e)); p = e; }
-  const all = concat(parts);
-  return all.length && all.length <= most ? all : null;
+  for (let p = 2; p + 4 <= b.length && b[p] === 0xff && b[p + 1] !== 0xda;) { if (b[p + 1] === 0xff) { p++; continue; } const e = p + 2 + ((b[p + 2] << 8) | b[p + 3]); if (e < p + 4) break; if (isIcc(b, p)) parts.push([b[p + 16], b.subarray(p + 18, e)]); p = e; }
+  const all = concat(parts.sort((x, y) => x[0] - y[0]).map((x) => x[1]));
+  return all.length > 128 && !isPlain(all) ? all : null;
 }
 
-/** Add a colour profile and rotation note to a fresh JPEG. */
+/** Add a colour profile and a note about which way is up to a fresh JPEG. */
 export function withIcc(b, icc, orientation = 1) {
   if (!icc && orientation === 1) return b;
-  const at = b[3] === 0xe0 ? 4 + ((b[4] << 8) | b[5]) : 2;
-  return concat([b.subarray(0, at), ...(orientation === 1 ? [] : [upright(orientation)]), ...(icc ? [icc] : []), b.subarray(at)]);
+  const at = b[3] === 0xe0 ? 4 + ((b[4] << 8) | b[5]) : 2, parts = [], most = 65519;
+  for (let i = 0; icc && i * most < icc.length; i++) { const part = icc.subarray(i * most, (i + 1) * most), len = part.length + 16; parts.push(Uint8Array.of(0xff, 0xe2, len >> 8, len & 255), fromLatin1('ICC_PROFILE\0'), Uint8Array.of(i + 1, Math.ceil(icc.length / most)), part); }
+  return concat([b.subarray(0, at), ...(orientation === 1 ? [] : [upright(orientation)]), ...parts, b.subarray(at)]);
 }
 
 /** Decode to 1, 3 or 4 (CMYK, as stored) channels. EXIF rotation is left to the caller. */

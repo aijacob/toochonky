@@ -20,7 +20,7 @@ const HELP = `toochonky: make a file fit the upload limit, and see what made it 
   --together        the limit is for all files added up
   --to <type>       save pictures as jpg, png or webp
   --keep            never change the file type (a PNG stays a PNG)
-  --anyway          shrink a PDF even if that breaks its digital signature or lifts a block on changes
+  --anyway          shrink a file even if that breaks its digital signature or lifts a block on changes
   --password <word> open a PDF that is locked with a password
   --out <folder>    save into this folder. Without it, files are saved next to the original as name-small
   --max <limit>     the limit, if you prefer to spell it out
@@ -60,7 +60,7 @@ if (opt.together && !limit.max) die('--together needs a limit, for example: tooc
 
 // File names come from other people. Left as they are, control characters could rewrite the terminal.
 const plain = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ');
-const TYPES = 'pdf pptx potx ppsx pptm docx dotx docm xlsx xlsm xltx odt odp ods epub zip jpg jpeg jfif png webp heic heif bmp gif mp4 mov m4v mkv webm avi wmv mpg mpeg 3gp mts mp3 m4a wav aac ogg opus flac wma'.split(' '), SKIP = new Set(['node_modules', '.git']);
+const TYPES = 'pdf pptx potx ppsx pptm docx dotx docm xlsx xlsm xltx odt odp ods epub zip cbz jpg jpeg jfif png webp heic heif bmp gif mp4 mov m4v mkv webm avi wmv mpg mpeg 3gp mts mp3 m4a wav aac ogg opus flac wma'.split(' '), SKIP = new Set(['node_modules', '.git']);
 const files = [];
 const walk = (p, top) => {
   let s;
@@ -77,7 +77,7 @@ for (const w of words) for (const p of expand(w)) walk(p, true);
 if (!files.length) die('There is nothing here that can be made smaller.');
 
 const tty = process.stdout.isTTY && !process.env.NO_COLOR, paint = (c) => (s) => (tty ? `\u001b[${c}m${s}\u001b[0m` : s);
-const bold = paint(1), dim = paint(2), red = paint(31), green = paint(32), hot = paint('38;5;209');
+const bold = paint(1), dim = paint(2), red = paint(31), green = paint(32), hot = paint('38;5;211');
 const show = (p) => plain(relative('.', p) || p), quote = (p) => (/[\s'"&()$;]/.test(p) ? `"${p}"` : p);
 
 /** Clips can be larger than memory, so only their first bytes are read here. */
@@ -90,7 +90,7 @@ function load(p) {
   return { file: p, name, bytes: size === head.length ? head : new Uint8Array(readFileSync(p)), size };
 }
 
-const STEP = { open: 'opening', tidy: 'tidying', squeeze: 'squeezing', check: 'checking every page' };
+const STEP = { open: 'opening', tidy: 'tidying', squeeze: 'squeezing', check: 'comparing pages' };
 let line = '';
 const progress = (name) => (p) => { if (!process.stderr.isTTY || opt.json) return; const text = `  ${plain(name)}  ${STEP[p.step] ?? ''}${p.total > 1 ? ` ${p.done} of ${p.total}` : p.total === 1 && p.done > 0 ? ` ${Math.round(p.done * 100)}%` : ''}`; if (text === line) return; line = text; process.stderr.write(`\r\u001b[2K${dim(text.slice(0, (process.stderr.columns || 80) - 1))}`); };
 const wipe = () => { if (line) { process.stderr.write('\r\u001b[2K'); line = ''; } };
@@ -105,12 +105,12 @@ function save(f, r) {
 
 const out = [];
 let short = false, failed = false;
-const problem = (file, e) => { failed = true; wipe(); out.push({ file: show(file), status: 'failed', code: e.code ?? 'error', message: e.message }); if (!opt.json) console.log(`\n${bold(show(file))}  ${red('not done')}\n  ${e.message}${e.code === 'signed' || e.code === 'restricted' ? '\n  To do it anyway, add --anyway and keep the original.' : e.code === 'locked' && /PDF/.test(e.message) ? '\n  If you know the password, add --password and the word.' : ''}`); if (!e.code && process.env.DEBUG) console.error(e); };
+const problem = (file, e) => { failed = true; wipe(); out.push({ file: show(file), status: 'failed', code: e.code ?? 'error', message: e.message }); if (!opt.json) console.log(`\n${bold(show(file))}  ${red('not done')}\n  ${e.message}${e.code === 'signed' || e.code === 'restricted' ? '\n  To do it anyway, add --anyway and keep the original.' : e.code === 'locked' && /PDF/.test(e.message) ? '\n  If you know the password, add --password and the word.' : ''}`); if (process.env.DEBUG) console.error(e); };
 
 function told(f, r) {
   wipe();
   if (r.status === 'closest') short = true;
-  const to = r.status === 'already' ? null : save(f, r), pages = r.raw?.check?.bad?.size ? [...r.raw.check.bad].map((x) => x + 1) : undefined;
+  const to = r.status === 'already' || r.untouched ? null : save(f, r), pages = r.raw?.check?.bad?.size ? [...r.raw.check.bad].map((x) => x + 1) : undefined;
   out.push({ file: show(f.file), status: r.status, kind: r.kind, type: r.type, before: r.before, after: r.after, max: limit.max, min: limit.min, saved: to ? show(to) : null, looks: verdict(r), likeness: +r.like.toFixed(4), notes: r.notes, checkPages: pages });
   if (opt.json) return;
   const size = `${formatSize(r.before)} ${dim('to')} ${bold(formatSize(r.after))}`;

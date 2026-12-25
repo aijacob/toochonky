@@ -23,6 +23,7 @@
     "!dist/toochonky.html",
     "types",
     "skills",
+    "licenses",
     "README.md",
     "LICENSE",
     "THIRD-PARTY.md"
@@ -30,7 +31,7 @@
   "scripts": {
     "build": "node scripts/build.js",
     "prepare": "node scripts/build.js",
-    "test": "node --test test/*.test.js"
+    "test": "node scripts/test.js"
   },
   "engines": {
     "node": ">=20.12"

@@ -5,7 +5,7 @@ import { extOf, labelOf, sniff } from './sniff.js';
 import { formatSize, parseSize } from './size.js';
 import { Refusal, openPdf, shrinkPdf } from './pdf/shrink.js';
 import { openOffice } from './office/open.js';
-import { shrinkOffice } from './office/shrink.js';
+import { shrinkOffice, signed } from './office/shrink.js';
 import { pad, shrinkImage } from './image/shrink.js';
 import { shrinkGif } from './image/gif.js';
 
@@ -37,9 +37,13 @@ export function verdict(r) {
  * Returns { status: 'done' | 'already' | 'closest', bytes, name, kind, type, before, after, notes: [text], like, level, ... }
  */
 export async function shrink(bytes, opts = {}) {
-  try { return await work(bytes, opts); } catch (e) {
+  try {
+    const r = await work(bytes, opts);
+    // Never hand back something bigger than what came in
+    if (r.after >= r.before && r.status !== 'already' && !opts.to && !(opts.min > r.before)) return { ...r, status: !opts.max ? 'already' : 'closest', bytes, name: opts.name ?? '', type: sniff(bytes, opts.name).type, after: r.before, like: 1, level: 0, notes: ['There is nothing left in this file that could be taken out.'], untouched: true };
+    return r;
+  } catch (e) {
     if (e.code && !(e instanceof RangeError)) throw e;
-    if (/^Damaged zip/.test(e.message)) refuse('damaged', 'This file is damaged. Part of it cannot be read.');
     if (/allocation|memory|Array buffer/i.test(e.message)) refuse('too-big', 'This file needs more memory than there is here. Try the command line version.');
     throw e;
   }
@@ -60,11 +64,14 @@ async function work(bytes, opts) {
     let o;
     try { o = openOffice(bytes); } catch (e) { throw e.code ? new Refusal(e.code, e.message) : new Refusal('damaged', e.message); }
     if (o.kind) return end(...(await office(bytes, opts, o)));
+    // Apps, plugins and 3D models are zips too, but signed or laid out in a way that repacking would break
+    if (!['', 'zip', 'cbz'].includes(extOf(name))) refuse('unsupported', `I do not know how to shrink .${extOf(name)} files safely. Repacking one could break it.`);
     return zip(bytes, opts, o.zip);
   }
   if (s.kind === 'image') {
     const r = await shrinkImage(bytes, { ...opts, foreign: host.picture }), notes = [];
     if (r.notes.includes('png-to-jpg')) notes.push('Saved as a JPG. As a PNG it would have lost far more detail.');
+    if (r.notes.includes('print')) notes.push('Its colours were made for print (CMYK). They are now made for screens (RGB), which is what websites expect.');
     if (r.notes.includes('flattened')) notes.push('The see-through background is now white, because a JPG cannot be see-through.');
     if (s.type !== 'jpg' && r.type === 'jpg' && !r.notes.includes('png-to-jpg')) notes.push('Saved as a JPG, which opens everywhere.');
     if (r.w !== r.was.w) notes.push(`${r.was.w} × ${r.was.h} is now ${r.w} × ${r.h} pixels.`);
@@ -112,7 +119,9 @@ async function pdf(bytes, opts) {
 }
 
 async function office(bytes, opts, o) {
-  const r = await shrinkOffice(bytes, opts), notes = [], left = r.gone.reduce((a, [, n]) => a + n, 0), used = r.pics.filter((p) => p.used);
+  const sealed = signed(o);
+  if (sealed && !opts.anyway) refuse('signed', 'This file has a digital signature. Making it smaller would break the signature.');
+  const r = await shrinkOffice(bytes, opts), notes = sealed ? ['The digital signature is gone from the new file, because the file has changed. Keep the original.'] : [], left = r.gone.reduce((a, [, n]) => a + n, 0), used = r.pics.filter((p) => p.used);
   const like = used.length ? used.reduce((a, p) => a + (p.result.like ?? 0.99 - Math.max(0, p.used - 4) * 0.006) * p.page, 0) / (used.reduce((a, p) => a + p.page, 0) || 1) : 1;
   if (used.length) notes.push(`${plural(used.length, 'picture')} resized to match how large ${used.length === 1 ? 'it is' : 'they are'} shown.`);
   if (r.merged > 20000) notes.push(`Copies of the same picture are now stored once, which saved ${formatSize(r.merged)}.`);
@@ -131,11 +140,12 @@ async function office(bytes, opts, o) {
 async function zip(bytes, opts, z) {
   const { max, onProgress = () => {} } = opts, names = z.names().filter((n) => !n.endsWith('/'));
   if ([...z.entries.values()].some((e) => e.locked)) refuse('locked', 'This zip is locked with a password.');
+  z.folders = true; // empty ones too
   for (const n of names) z.pack(z.entries.get(n));
   let out = z.write(), changed = 0, like = 1, level = 0;
   const result = (fits) => ({ status: !max || fits ? 'done' : 'closest', kind: 'zip', type: 'zip', bytes: out, name: opts.name, before: bytes.length, after: out.length, like, level, notes: [changed ? `${plural(changed, 'file')} inside made smaller. Names and folders are the same.` : 'Packed more tightly. The files inside are unchanged.'] });
   if (max && out.length <= max) return result(true);
-  const files = names.map((n) => ({ name: n, bytes: z.get(n) })), inner = max ? max - (out.length - names.reduce((a, n) => a + z.entries.get(n).done.body.length, 0)) - 400 : undefined;
+  const files = names.filter((n) => z.opens(n)).map((n) => ({ name: n, bytes: z.get(n) })), inner = max ? max - (out.length - files.reduce((a, f) => a + z.entries.get(f.name).done.body.length, 0)) - 400 : undefined;
   const all = await shrinkAll(files, { total: inner, keep: true, onProgress, weigh: (f) => z.entries.get(f.name).done.body.length });
   for (const f of all.files) if (f.result && f.result.type !== 'zip' && f.result.bytes.length < z.entries.get(f.name).done.body.length) { z.set(f.name, f.result.bytes); changed++; like = Math.min(like, f.result.like); level = Math.max(level, f.result.level); }
   out = z.write();

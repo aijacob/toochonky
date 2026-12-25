@@ -2,6 +2,8 @@ import { host } from '../host.js';
 import { inflate } from '../inflate.js';
 import { concat, crc32, fromLatin1, latin1, view } from '../bytes.js';
 import { raster } from './resample.js';
+import { isPlain } from './icc.js';
+import { orientation, upNote } from './jpeg.js';
 
 const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
 
@@ -12,7 +14,21 @@ export function pngInfo(b) {
   const h = chunks[0];
   if (h?.type !== 'IHDR') return null;
   const dead = new Set(['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME', 'iCCP', 'dSIG', 'caBX']);
-  return { w: v.getUint32(h.at), h: v.getUint32(h.at + 4), bits: b[h.at + 8], type: b[h.at + 9], interlace: b[h.at + 12], chunks, animated: chunks.some((c) => c.type === 'acTL'), extra: chunks.filter((c) => dead.has(c.type) || /^[a-z]/.test(c.type) && !['tRNS', 'gAMA', 'sRGB', 'pHYs', 'cHRM', 'acTL', 'fcTL', 'fdAT', 'bKGD'].includes(c.type)).reduce((a, c) => a + c.len + 12, 0) };
+  return { w: v.getUint32(h.at), h: v.getUint32(h.at + 4), bits: b[h.at + 8], type: b[h.at + 9], interlace: b[h.at + 12], chunks, animated: chunks.some((c) => c.type === 'acTL'), extra: chunks.filter((c) => dead.has(c.type) || /^[a-z]/.test(c.type) && !['tRNS', 'gAMA', 'sRGB', 'pHYs', 'cHRM', 'acTL', 'fcTL', 'fdAT', 'bKGD'].includes(c.type)).reduce((a, c) => a + c.len + 12, 0), icc: chunks.find((c) => c.type === 'iCCP')?.len ?? 0 };
+}
+
+/** What a PNG says about its colours and which way is up. `notes` are the chunks for HDR and for gamma. */
+export function pngExtras(b, info = pngInfo(b)) {
+  const get = (t) => { const c = info.chunks.find((x) => x.type === t); return c ? b.subarray(c.at, c.at + c.len) : null; }, raw = get('iCCP'), exif = get('eXIf');
+  let icc = null;
+  if (raw) try { icc = inflate(raw.subarray(raw.indexOf(0) + 2)); if (icc.length < 129 || isPlain(icc)) icc = null; } catch { icc = null; }
+  return { icc, up: (exif && orientation(exif, 0, exif.length)) || 1, notes: raw ? [] : ['cICP', 'gAMA', 'cHRM'].map((t) => [t, get(t)]).filter((x) => x[1]) };
+}
+
+/** Put them into a finished PNG, right behind its header. */
+export function dressPng(b, { icc, up = 1, notes = [] }) {
+  const more = [...notes.map(([t, d]) => chunk(t, d)), ...(icc ? [chunk('iCCP', concat([fromLatin1('icc\0\0'), host.deflate(icc, 9)]))] : []), ...(up > 1 ? [chunk('eXIf', upNote(up))] : [])];
+  return more.length ? concat([b.subarray(0, 33), ...more, b.subarray(33)]) : b;
 }
 
 /** Undo the row filters used by PNG, and by PDF pictures packed the same way. */

@@ -38,10 +38,10 @@
   <section aria-labelledby="how">
     <h2 id="how">What happens to your file</h2>
     <dl class="ways">
-      <div><dt>PDF</dt><dd>Scanned pages are split in two: sharp writing on top, soft paper behind it. Fonts are cut down to the letters in use. Old versions and hidden app data go. Then every page is compared with the original.</dd></div>
+      <div><dt>PDF</dt><dd>Scanned pages are split in two: sharp writing on top, soft paper behind it. Fonts are cut down to the letters in use. Old versions and hidden app data go. Then the pages are compared with the original.</dd></div>
       <div><dt>PowerPoint, Word, Excel</dt><dd>Pictures are resized to match how large they are shown. Text, charts, animations and formulas can still be edited.</dd></div>
       <div><dt>Photos and screenshots</dt><dd>Quality goes down a little first, then the number of pixels. HEIC photos are saved as JPG, so every website takes them. Screenshots stay sharp.</dd></div>
-      <div><dt>GIF</dt><dd>Fewer colours, then fewer frames, then a smaller picture. Speed and looping stay the same.</dd></div>
+      <div><dt>GIF</dt><dd>Pixels that barely change are not stored again. Then fewer colours, a smaller picture and fewer frames. Speed and looping stay the same.</dd></div>
       <div><dt>Video and sound</dt><dd>Picture size and frame rate are chosen to suit the limit, so a long clip turns soft instead of blocky.</dd></div>
       <div><dt>Zip</dt><dd>Everything inside gets smaller. Names and folders stay the same.</dd></div>
     </dl>
@@ -65,10 +65,10 @@ npx toochonky photos/ email --together</code></pre>
   <section aria-labelledby="ask-us">
     <h2 id="ask-us">Good to know</h2>
     <details><summary>Will it look worse?</summary><p>Often not. Most heavy files hold far more detail than a page or a slide can show, and that goes first. When a limit is so tight that it does show, the result says so, and you can compare both versions before you download.</p></details>
-    <details><summary>Can I use it for private documents?</summary><p>Yes. The work happens inside this browser tab, and the page’s own security policy stops it from sending anything to another server. It also works without internet once it has been open for a while.</p></details>
+    <details><summary>Can I use it for private documents?</summary><p>Yes. The work happens inside this browser tab, and the page’s own security policy stops it from sending anything to another server. Once you have used it, it also works without internet.</p></details>
     <details><summary>Which limits can I type?</summary><p>Any size, such as 2 MB, 350 KB or 1.5 MB. Upload forms that ask for a range work too: type 20-50 KB. Some sites count a megabyte as 1,000,000 bytes and some as 1,048,576. This tool aims for the smaller one, so the file passes on both.</p></details>
     <details><summary>Why is 18 MB the limit for email?</summary><p>Gmail and Outlook.com stop at 25 MB for a message. Files grow by about a third on their way through email, so 18 MB is the most that arrives.</p></details>
-    <details><summary>What can it not do?</summary><p>It cannot open files locked with a password, and it does not make embedded videos in a deck smaller. Very long videos are better on the command line. Making a signed PDF smaller breaks the signature, so it asks first.</p></details>
+    <details><summary>What can it not do?</summary><p>It cannot open Office files or zips that are locked with a password (locked PDFs are fine, it asks for the word), and it does not make embedded videos in a deck smaller. Very long videos are better on the command line. Making a signed file smaller breaks the signature, so it asks first.</p></details>
   </section>
 </div>
 

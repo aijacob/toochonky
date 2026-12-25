@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url)), read = (p) => readFileSync(at(p)), text = (p) => readFileSync(at(p), 'utf8').replaceAll('\r\n', '\n'), kb = (n) => `${Math.round(n / 1000)} KB`;
 const pkg = JSON.parse(text('package.json'));
@@ -17,19 +17,24 @@ const bundle = async (options) => (await build({ bundle: true, minify: true, wri
 const web = (entry, define = {}) => bundle({ entryPoints: [at(entry)], format: 'iife', target: ['chrome111', 'firefox114', 'safari16.4'], external: NODE, define: { 'import.meta.url': '"https://toochonky.invalid/"', ...define } });
 
 // ---------- codecs ----------
-const packed = Object.fromEntries(Object.entries(CODECS).map(([name, path]) => { const z = gzipSync(read(`node_modules/${path}`), { level: 9 }); z[9] = 255; return [name, z]; })); // byte 9 names the operating system, which must not change the build
+// Every version of zlib packs a little differently. Packed codecs that still hold the right thing are kept, so the build is the same everywhere
+const raw = Object.fromEntries(Object.entries(CODECS).map(([name, path]) => [name, read(`node_modules/${path}`)]));
+const pack = (name) => { try { const old = read(`docs/codecs/${name}.gz`); if (gunzipSync(old).equals(raw[name])) return old; } catch { /* first build */ } return gzipSync(raw[name], { level: 9 }); };
+const packed = Object.fromEntries(Object.keys(CODECS).map((name) => [name, pack(name)]));
 const [worker, media, css] = await Promise.all([web('web/worker.js'), web('web/media.js'), bundle({ entryPoints: [at('web/style.css')], loader: { '.woff2': 'dataurl' }, target: ['chrome111', 'firefox114', 'safari16.4'] })]);
-const V = createHash('sha256').update(worker).update(media).update(css).update(text('web/app.js')).update(text('web/index.html')).update(Buffer.concat(Object.values(packed))).digest('hex').slice(0, 10);
+const app = await web('web/app.js', { __SINGLE__: 'false', __V__: '""' }); // only to notice changes
+const V = createHash('sha256').update(worker).update(media).update(css).update(app).update(text('web/index.html')).update(Buffer.concat(Object.values(raw))).digest('hex').slice(0, 10);
 
 // ---------- pages ----------
 const sum = (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`, safe = (js) => js.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
 const URL_ = 'https://aijacob.github.io/toochonky/', icon = `data:image/svg+xml,${encodeURIComponent(text('web/icon.svg').trim())}`;
 async function page(single) {
   const js = safe(await web('web/app.js', { __SINGLE__: String(single), __V__: JSON.stringify(V) })), parts = single ? [['worker', safe(worker)], ['media', safe(media)], ...Object.entries(packed).map(([n, z]) => [n, z.toString('base64')])] : [];
-  const policy = ["default-src 'none'", `script-src ${sum(js)} ${single ? '' : "'self' "}blob: 'wasm-unsafe-eval'`, `style-src ${sum(css)}`, `worker-src blob:`, `connect-src ${single ? "'none'" : "'self'"}`, 'img-src data: blob:' + (single ? '' : " 'self'"), 'media-src blob:', 'font-src data:', "base-uri 'none'", "form-action 'none'", ...(single ? [] : ["manifest-src 'self'"])].join('; ');
+  const policy = ["default-src 'none'", `script-src ${sum(js)} ${single ? '' : "'self' "}blob: 'wasm-unsafe-eval'`, `style-src ${sum(css)}`, `worker-src blob:${single ? '' : " 'self'"}`, `connect-src ${single ? "'none'" : "'self'"}`, 'img-src data: blob:' + (single ? '' : " 'self'"), 'media-src blob:', 'font-src data:', "base-uri 'none'", "form-action 'none'", ...(single ? [] : ["manifest-src 'self'"])].join('; ');
   const head = [`<meta http-equiv="Content-Security-Policy" content="${policy}">`, '<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#ffb3c7" media="(prefers-color-scheme: light)">', '<meta name="theme-color" content="#360419" media="(prefers-color-scheme: dark)">', `<link rel="icon" href="${icon}">`,
     ...(single ? [] : ['<link rel="manifest" href="manifest.webmanifest">', '<link rel="apple-touch-icon" href="icon-192.png">', `<link rel="canonical" href="${URL_}">`, `<meta property="og:title" content="toochonky">`, '<meta property="og:description" content="Make any file fit the upload limit, and see what made it so big. Nothing is uploaded.">', '<meta property="og:type" content="website">', `<meta property="og:url" content="${URL_}">`, `<meta property="og:image" content="${URL_}social.png">`, '<meta name="twitter:card" content="summary_large_image">'])].join('\n');
-  return text('web/index.html').replace('<!--head-->', () => head).replace('/*css*/', () => css).replace('<!--script-->', () => `${parts.map(([n, t]) => `<script type="text/plain" id="part-${n}">${t}</script>`).join('\n')}\n<script>${js}</script>`);
+  const notice = '<!--\ntoochonky, https://github.com/aijacob/toochonky, MIT licence. Contains open-source parts, listed with their licences\nin https://github.com/aijacob/toochonky/blob/main/THIRD-PARTY.md\n-->\n';
+  return text('web/index.html').replace('<!doctype html>\n', () => `<!doctype html>\n${notice}`).replace('<!--head-->', () => head).replace('/*css*/', () => css).replace('<!--script-->', () => `${parts.map(([n, t]) => `<script type="text/plain" id="part-${n}">${t}</script>`).join('\n')}\n<script>${js}</script>`);
 }
 mkdirSync(at('docs/codecs'), { recursive: true });
 rmSync(at('dist'), { recursive: true, force: true });
@@ -40,7 +45,7 @@ writeFileSync(at('docs/sw.js'), text('web/sw.js').replace('__V__', V)); writeFil
 writeFileSync(at('dist/toochonky.html'), single);
 
 // ---------- npm package: the command, the Node library, and the browser part ----------
-await build({ entryPoints: { cli: at('bin/toochonky.js'), index: at('src/lib.js'), 'node-worker': at('src/node-worker.js') }, outdir: at('dist'), bundle: true, splitting: true, format: 'esm', platform: 'node', target: 'node20', minify: true, legalComments: 'none', logLevel: 'warning', chunkNames: 'part-[hash]', banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
+await build({ entryPoints: { cli: at('bin/toochonky.js'), index: at('src/lib.js'), 'node-worker': at('src/node-worker.js') }, outdir: at('dist'), bundle: true, splitting: true, format: 'esm', platform: 'node', target: 'node20', minify: true, legalComments: 'none', logLevel: 'warning', chunkNames: 'part-[hash]', banner: { js: "import { createRequire as __cr } from 'node:module'; import { fileURLToPath as __fp } from 'node:url'; import { dirname as __dn } from 'node:path'; const require = __cr(import.meta.url), __filename = __fp(import.meta.url), __dirname = __dn(__filename);" } });
 const base = { __BASE__: JSON.stringify(`https://cdn.jsdelivr.net/npm/toochonky@${pkg.version}/dist/`) }, modern = { target: ['chrome111', 'firefox114', 'safari16.4'], define: base };
 writeFileSync(at('dist/fit.js'), await bundle({ entryPoints: [at('web/fit.js')], format: 'iife', ...modern }));
 writeFileSync(at('dist/browser.js'), await bundle({ entryPoints: [at('web/browser.js')], format: 'esm', ...modern }));

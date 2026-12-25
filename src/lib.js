@@ -27,7 +27,7 @@ export async function fit(input, limit, { name, ...options } = {}) {
   if (!size) throw new TypeError(`"${limit}" is not a size. Try '10mb', '500kb' or '20-50kb'.`);
   pool ??= usePool(); users++;
   try {
-    const f = open(input, name), r = await shrink(f.bytes, { ...options, ...f, ...size }), whole = r.status === 'already' && f.path ? new Uint8Array(readFileSync(f.path)) : r.bytes;
+    const f = open(input, name), r = await shrink(f.bytes, { ...options, ...f, ...size }), whole = (r.status === 'already' || r.untouched) && f.path ? new Uint8Array(readFileSync(f.path)) : r.bytes;
     return { bytes: whole, name: r.name, type: r.type, fits: r.status !== 'closest', before: r.before, after: r.after, looks: verdict(r), notes: r.notes };
   } finally { if (--users === 0) { pool.close(); pool = null; } }
 }

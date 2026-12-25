@@ -1,0 +1,17 @@
+name: macOS
+# Started by hand, before a release. GitHub often has no Mac machine free, cancels the job after
+# 15 minutes and marks a good commit as failed.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm test

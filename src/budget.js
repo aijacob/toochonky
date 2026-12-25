@@ -75,9 +75,8 @@ export class Budget {
       while (a < b) { const m = (a + b) >> 1; if (await this.about(m / fine) <= room * (round ? 0.985 : 1)) b = m; else a = m + 1; }
       const pick = a / fine;
       if (best && pick >= best) break;
-      const said = await this.about(pick); // also lets the real size correct later estimates
+      await this.about(pick); // so that the real size can correct later estimates
       const sum = await truth(pick);
-      if (globalThis.process?.env?.TRACE) console.log('round', round, 'level', pick, 'guess', said | 0, 'real', sum, 'room', room | 0, pics.map((p) => `${p.src?.study ? manner(p.src, rung(pick)) : '-'}:${p.hint?.get(pick) ? (((p.at.get(pick)?.size ?? 0) / p.hint.get(pick)).toFixed(2)) : '-'}`).join(' '));
       if (sum <= room) { best = pick; if (sum > enough || a === lo || pick <= 4) break; } else { floor = a; if (pick >= top) return { level: top, sum, fits: false }; }
     }
     if (best === null) { const sum = await truth(top); return { level: top, sum, fits: sum <= room }; }

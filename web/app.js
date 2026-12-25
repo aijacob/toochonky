@@ -53,7 +53,7 @@ function add(files) {
   scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
 }
 /** Start screen to file and back: one soft cut instead of a jump. */
-function change(fn) { const go = () => { body.classList.toggle('work', state.items.length > 0); fn(); }; if (document.startViewTransition && !calm.matches && document.visibilityState === 'visible') document.startViewTransition(go).finished.catch(() => {}); else go(); }
+function change(fn) { const go = () => { body.classList.toggle('work', state.items.length > 0); fn(); }; if (document.startViewTransition && !calm.matches && document.visibilityState === 'visible') { const t = document.startViewTransition(go); for (const p of [t.ready, t.finished]) p.catch(() => {}); } else go(); } // a skipped animation is no problem
 function reset(paint = true) {
   state.turn++; engine.stop();
   for (const i of state.items) for (const u of i.urls ?? []) URL.revokeObjectURL(u);
@@ -91,9 +91,17 @@ async function run() {
     told(i);
   }
   body.classList.remove('busy');
+  stock();
   if (items.length > 1) { rows(); const n = items.filter(good).length; say(`Done. ${n} of ${items.length} files fit.`); } else { const [i] = items; say(i.error ? i.error.message : `Done. ${formatSize(i.result.after)}. ${i.result.looks}`); }
 }
 const good = (i) => i.result && i.result.status !== 'closest';
+/** After the first real use, quietly fetch the remaining parts, so the page also works without internet. */
+let stocked = __SINGLE__;
+function stock() {
+  if (stocked || !navigator.serviceWorker?.controller || navigator.connection?.saveData) return;
+  stocked = true;
+  setTimeout(async () => { for (const p of ['pdfium', 'mozjpeg_enc', 'mozjpeg_dec', 'webp_enc', 'webp_dec', 'libheif'].map((n) => `codecs/${n}.gz`).concat('media.js')) await fetch(at(p)).catch(() => {}); }, 1500);
+}
 
 // ---------- nothing here yet ----------
 const SAMPLES = { deck: ['old-port-office-refit.pptx', '1 MB', '6.61 MB'], scan: ['signed-contract-scan.pdf', '500 KB', '3.76 MB'] };
@@ -111,8 +119,10 @@ async function sample(key, b) {
 }
 
 // ---------- one file ----------
-const SHADE = { Pictures: 1, Picture: 1, Frames: 1, Contents: 1, 'Video and sound': .76, Sound: .6, Fonts: .54, 'Files inside the file': .66, 'Cells and formulas': .8, 'Text and layout': .36, 'Text and line art': .36, 'Everything else': .3 };
-const shade = (name, n) => (name === 'Leftovers' || name === 'Hidden data' ? ['left', ''] : ['', `--o:${SHADE[name] ?? Math.max(.25, 1 - n * .2)}`]);
+const SHADE = { Pictures: 1, Picture: 1, Frames: 1, Contents: 1, 'Cells and formulas': .84, 'Video and sound': .8, 'Files inside the file': .74, Sound: .68, Fonts: .62, 'Colour profile': .56, 'Text and layout': .48, 'Text and line art': .48, 'Everything else': .42, 'Structure and the rest': .42, Packaging: .3 };
+const shade = (name, n) => { const left = name === 'Leftovers' || name === 'Hidden data'; return { class: left ? 'left' : '', style: left ? '' : `--o:${SHADE[name] ?? Math.max(.25, 1 - n * .2)}` }; };
+const slice = (p, n) => Object.assign(el('span', shade(p.name, n)), { what: p.name });
+const entry = (p, n) => Object.assign(el('li', {}, el('i', shade(p.name, n)), p.name, el('b', {}, formatSize(p.size))), { what: p.name });
 /** As wide as the file is over the limit. Fits: narrow. Twenty times too big: as wide as the letters go. */
 function weigh(e, n, max) {
   const r = n / max, k = Math.max(0, Math.min(1, Math.log2(r) / 4.4));
@@ -137,8 +147,8 @@ function refresh(i) {
   ui.gate.hidden = !!i.opts.slim; ui.gate.style.left = `${spot}%`; ui.gate.classList.toggle('far', spot > 82); ui.gate.firstChild.textContent = `${spell(state.limit)} limit`;
   if (i.why && ui.about.textContent === '') ui.about.textContent = [i.why.label, ...i.why.facts].filter(Boolean).join(', ');
   if (i.why && !ui.parts.childElementCount) {
-    ui.bar.replaceChildren(...i.why.parts.map((p, n) => { const [cls, css] = shade(p.name, n), s = el('span', { class: cls, style: css }); s.part = p.name; s.style.width = `${(p.size / scale) * 100}%`; return s; }));
-    if (i.why.parts.length > 1) ui.parts.replaceChildren(...i.why.parts.map((p, n) => { const [cls, css] = shade(p.name, n); return el('li', {}, el('i', { class: cls, style: css }), p.name, el('b', {}, formatSize(p.size))); })); else ui.parts.append('');
+    ui.bar.replaceChildren(...i.why.parts.map((p, n) => { const s = slice(p, n); s.style.width = `${(p.size / scale) * 100}%`; return s; }));
+    if (i.why.parts.length > 1) ui.parts.replaceChildren(...i.why.parts.map(entry)); else ui.parts.append('');
     ui.why.textContent = i.why.headline ?? '';
   }
   if (i.status !== 'done') { weigh(ui.weight, size, max); ui.now.replaceChildren(el('p', {}, i.status === 'wait' ? 'Opening the file' : doing(i)), el('button', { type: 'button', class: 'button quiet', onclick: () => reset() }, 'Stop')); ui.after.replaceChildren(); ui.after.className = ''; return; }
@@ -165,11 +175,14 @@ const doing = ({ now, why }) => {
 
 /** The one big moment: the number, its width and the bar shrink together, and the page turns green as the file passes the gate. */
 function squeeze(i, from, to, max, scale, moved) {
-  const { ui } = i, spans = [...ui.bar.children], parts = i.lean?.parts, ok = good(i);
-  const a = spans.map((s) => parseFloat(s.style.width)), b = spans.map((s, n) => (moved ? (parts ? ((parts.find((p) => p.name === s.part)?.size ?? 0) / scale) * 100 : a[n] * (to / from)) : a[n]));
+  const { ui } = i, parts = i.lean?.parts, ok = good(i), listed = ui.parts.childElementCount > 0;
+  // Some things only show once the rest is gone, like the packaging around hundreds of tiny parts
+  if (moved && parts && listed) for (const p of parts) if (![...ui.bar.children].some((s) => s.what === p.name)) { const n = ui.bar.childElementCount, s = slice(p, n); s.style.width = '0%'; ui.bar.append(s); ui.parts.append(entry(p, n)); }
+  const spans = [...ui.bar.children], now = (e) => parts.find((p) => p.name === e.what)?.size ?? 0;
+  const a = spans.map((s) => parseFloat(s.style.width)), b = spans.map((s, n) => (moved ? (parts ? (now(s) / scale) * 100 : a[n] * (to / from)) : a[n]));
   const extra = moved && parts ? to / scale * 100 - b.reduce((x, y) => x + y, 0) : 0;
   if (extra > 0 && b.length) b[b.indexOf(Math.max(...b))] += extra;
-  if (moved && parts && ui.parts.childElementCount) for (const li of ui.parts.children) { const now = parts.find((p) => p.name === li.childNodes[1].textContent)?.size ?? 0; li.hidden = !now; li.lastChild.textContent = formatSize(now); }
+  if (moved && parts && listed) for (const li of ui.parts.children) { li.hidden = !now(li); li.lastChild.textContent = formatSize(now(li)); }
   const frame = (e) => { const n = from * (to / from) ** e, f = (from - n) / (from - to || 1); weigh(ui.weight, e === 1 ? to : n, max); spans.forEach((s, k) => { s.style.width = `${a[k] + (b[k] - a[k]) * f}%`; }); if (ok && (e === 1 || n <= max)) body.classList.add('fits'); };
   if (!moved || calm.matches) { frame(1); return; }
   const t0 = performance.now(), step = (t) => { if (!ui.weight.isConnected) { if (ok) body.classList.add('fits'); return; } const k = Math.min(1, Math.max(0, t - t0) / 950); frame(k === 1 ? 1 : 1 - (1 - k) ** 3); if (k < 1) requestAnimationFrame(step); };
@@ -190,8 +203,8 @@ function share(i) {
 function finish(i) {
   const { ui, result: r } = i, same = r.status === 'already', close = r.status === 'closest', { max, min } = state.limit;
   const line = same ? (i.opts.slim ? 'This is as small as it goes without looking different.' : 'It already fits. Nothing was changed.') : close ? (min && r.after < min ? `It cannot get up to ${formatSize(min)}.` : `This is as small as it gets, and it is still over ${formatSize(max)}.`) : r.looks;
-  ui.now.replaceChildren(el('p', { class: 'said' }, line), el('div', { class: 'acts' }, same ? null : save(i), same ? null : share(i), same && !i.opts.slim ? el('button', { type: 'button', class: 'button quiet', onclick: () => { i.opts.slim = true; run(); } }, 'Make it smaller anyway') : null));
-  if (same) return;
+  ui.now.replaceChildren(el('p', { class: 'said' }, line), el('div', { class: 'acts' }, same || r.untouched ? null : save(i), same || r.untouched ? null : share(i), same && !i.opts.slim ? el('button', { type: 'button', class: 'button quiet', onclick: () => { i.opts.slim = true; run(); } }, 'Make it smaller anyway') : null));
+  if (same || r.untouched) return;
   // Tell the story once: what it was, what it became
   const was = i.why?.headline ? ` ${i.why.headline.replace(/^(.*? of it) is /, '$1 was ').replace(/^It is /, 'It was ').replace(/^Every second takes/, 'Every second took')}` : '';
   ui.why.textContent = ''; ui.why.hidden = true;
@@ -221,7 +234,7 @@ function compare(i) {
   if (!list.length) return null;
 
   let n = list.start ?? 0, spot = .5, close = false, turn = 0;
-  const layers = el('div', { class: 'layers' }), pan = el('div', { class: 'pan' }, layers), line = el('div', { class: 'line' }), range = el('input', { type: 'range', min: '0', max: '100', value: '50', 'aria-label': 'Show more of the original or more of the smaller version', oninput: (e) => { spot = e.target.value / 100; cut(); } });
+  const layers = el('div', { class: 'layers' }), pan = el('div', { class: 'pan' }, layers), line = el('div', { class: 'line' }, ARROW('m7.8 6.6-3.4 3.4 3.4 3.4M12.2 6.6l3.4 3.4-3.4 3.4')), range = el('input', { type: 'range', min: '0', max: '100', value: '50', 'aria-label': 'Show more of the original or more of the smaller version', oninput: (e) => { spot = e.target.value / 100; cut(); } });
   const view = el('div', { class: 'view wait', style: r.was ? `aspect-ratio:${r.was.w}/${r.was.h}` : '' }, pan, line, el('span', { class: 'tag a' }, `Before, ${formatSize(r.before)}`), el('span', { class: 'tag b' }, `After, ${formatSize(r.after)}`)), name = el('span', {}, ''), prev = el('button', { type: 'button', 'aria-label': 'Previous', onclick: () => go(n - 1) }, ARROW('M12.5 4.5 7 10l5.5 5.5')), next = el('button', { type: 'button', 'aria-label': 'Next', onclick: () => go(n + 1) }, ARROW('M7.5 4.5 13 10l-5.5 5.5')), zoom = el('button', { type: 'button', class: 'zoom', 'aria-pressed': 'false', onclick: () => { close = !close; zoom.textContent = close ? 'Zoom out' : 'Zoom in'; zoom.setAttribute('aria-pressed', String(close)); go(n); } }, 'Zoom in');
   const box = el('div', { class: 'cmp' }, view, el('div', { class: 'row' }, el('div', { class: 'steps' }, list.length > 1 ? prev : null, name, list.length > 1 ? next : null), zoom), range);
   const cut = () => { const w = view.clientWidth, x = spot * w, l = layers.lastElementChild; line.style.left = `${x}px`; if (l) l.style.clipPath = `inset(0 0 0 ${Math.max(0, pan.scrollLeft + x - layers.offsetLeft)}px)`; };
@@ -260,10 +273,10 @@ function rows() {
   if (!list?.rows.isConnected) return;
   const { items, together } = state, size = spell(state.limit), now = items.reduce((a, i) => a + (i.result?.after ?? i.file.size), 0), done = items.every((i) => i.status === 'done'), fine = done && (together ? now <= state.limit.max : items.every(good));
   weigh(list.weight, now, together ? state.limit.max : Math.max(state.limit.max, ...items.map((i) => i.result?.after ?? i.file.size)) === state.limit.max ? now : now / Math.max(...items.map((i) => (i.result?.after ?? i.file.size) / state.limit.max)));
-  list.each.textContent = `Each under ${size}`; list.all.textContent = `Together under ${size}`; list.each.setAttribute('aria-pressed', String(!together)); list.all.setAttribute('aria-pressed', String(together));
+  list.each.textContent = `Each under ${size.replace(' ', '\u00a0')}`; list.all.textContent = `Together under ${size.replace(' ', '\u00a0')}`; list.each.setAttribute('aria-pressed', String(!together)); list.all.setAttribute('aria-pressed', String(together));
   list.rows.replaceChildren(...items.map((i) => {
     const { result: r, error: e } = i, same = r?.status === 'already';
-    return el('li', {}, el('span', { class: 'name' }, i.file.name, el('span', { class: 'say' }, e ? e.message : i.status === 'done' ? (same ? 'Already small enough' : r.status === 'closest' && !together ? 'As small as it gets' : r.looks) : i.status === 'busy' && (i.now || !together) ? doing(i) : i.why?.headline || 'Waiting')), el('span', { class: 'sizes' }, el('b', {}, formatSize(r?.after ?? i.file.size)), r && !same ? el('s', {}, formatSize(r.before)) : null), el('span', { class: 'acts' }, r && !same ? [el('button', { type: 'button', class: 'button quiet', onclick: () => { state.open = i; one(i); } }, 'Look'), save(i, 'button')] : e ? ask(i, 'button quiet') : null));
+    return el('li', {}, el('span', { class: 'name' }, i.file.name, el('span', { class: 'say' }, e ? e.message : i.status === 'done' ? (same ? 'Already small enough' : r.status === 'closest' && !together ? 'As small as it gets' : r.looks) : i.status === 'busy' && (i.now || !together) ? doing(i) : i.why?.headline || 'Waiting')), el('span', { class: 'sizes' }, el('b', {}, formatSize(r?.after ?? i.file.size)), r && !same && !r.untouched ? el('s', {}, formatSize(r.before)) : null), el('span', { class: 'acts' }, r && !same && !r.untouched ? [el('button', { type: 'button', class: 'button quiet', onclick: () => { state.open = i; one(i); } }, 'Look'), save(i, 'button')] : e ? ask(i, 'button quiet') : null));
   }));
   list.acts.replaceChildren(...(done && items.some((i) => i.result && i.result.status !== 'already') ? [el('button', { type: 'button', class: 'button', onclick: bundle }, 'Download all')] : []));
   body.classList.toggle('fits', fine);
@@ -297,5 +310,5 @@ let first = new URLSearchParams(location.search).get('max');
 if (!parseSize(first)) { first = null; try { first = localStorage.getItem('toochonky-limit'); } catch { /* private window */ } }
 if (parseSize(first)) field.value = spell(parseSize(first));
 idle(); take();
-if (!__SINGLE__ && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${__V__}`).catch(() => {});
+if (!__SINGLE__ && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (location.search.includes('shared')) (async () => { const box = await caches.open('toochonky-shared'), files = []; for (const k of await box.keys()) { const r = await box.match(k); files.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'file'), { type: r.headers.get('content-type') || '' })); await box.delete(k); } history.replaceState(null, '', './'); add(files); })().catch(() => {});
