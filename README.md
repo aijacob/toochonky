@@ -1,23 +1,25 @@
-<p align="center">
+<h1 align="center">
   <a href="https://aijacob.github.io/toochonky/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-      <img src="assets/logo.svg" width="380" alt="toochonky">
+      <img src="assets/logo.svg" width="380" alt="toochonky, the file compressor that hits an exact size">
     </picture>
   </a>
-</p>
+</h1>
 
 <h3 align="center">Make any file fit the upload limit, and see what made it so big.</h3>
 
+<p align="center">Compress a PDF, PowerPoint, Word or Excel file, photo, GIF or video to the exact size you need.<br>Free, open source, and nothing is uploaded.</p>
+
 <p align="center">
   <a href="https://github.com/aijacob/toochonky/actions/workflows/ci.yml"><img src="https://github.com/aijacob/toochonky/actions/workflows/ci.yml/badge.svg?branch=main" alt="Test status"></a>
-  <a href="https://www.npmjs.com/package/toochonky"><img src="https://img.shields.io/npm/v/toochonky?color=3a0519" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3a0519" alt="MIT licence"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_dependencies-0-3a0519" alt="No runtime dependencies"></a>
 </p>
 
 <p align="center">
   <a href="https://aijacob.github.io/toochonky/"><b>Open the web app</b></a> &nbsp;|&nbsp;
+  <a href="#what-people-use-it-for">What for</a> &nbsp;|&nbsp;
   <a href="#what-it-does-to-your-file">What it does</a> &nbsp;|&nbsp;
   <a href="#command-line">Command line</a> &nbsp;|&nbsp;
   <a href="#stop-saying-file-too-large-on-your-own-site">For your website</a> &nbsp;|&nbsp;
@@ -29,7 +31,7 @@
 
 "File too large. Maximum size: 2 MB." So you try three websites with ads, upload your contract to a stranger, pick "medium compression" and hope.
 
-Type the number instead. toochonky takes a PDF, a PowerPoint, Word or Excel file, a photo, a GIF, a video or a zip, and gives you the same file back, just under the limit. It shows what made the file so big, and compares the result with the original before it tells you that it looks the same.
+Type the number instead. toochonky is a free, open source file compressor that works to an exact size, in your browser or in a terminal. It takes a PDF, a PowerPoint, Word or Excel file, a photo, a GIF, a video or a zip, and gives you the same file back, just under the limit. It shows what made the file so big, and compares the result with the original before it tells you that it looks the same.
 
 It all happens on your device. Nothing is uploaded.
 
@@ -42,6 +44,20 @@ It all happens on your device. Nothing is uploaded.
 ```bash
 npx toochonky deck.pptx 10mb
 ```
+
+## What people use it for
+
+| You want to | Type this |
+| --- | --- |
+| Compress a PDF to 100 KB, 200 KB or 1 MB for an upload form | `npx toochonky application.pdf 200kb` |
+| Reduce the size of a PowerPoint so it can be emailed | `npx toochonky deck.pptx email` |
+| Get a passport photo or signature between 20 and 50 KB | `npx toochonky photo.jpg 20-50kb` |
+| Turn an iPhone HEIC photo into a small JPG | `npx toochonky IMG_2041.heic 500kb` |
+| Compress a video for Discord | `npx toochonky clip.mp4 discord` |
+| Get a GIF under GitHub's 10 MB for a README | `npx toochonky demo.gif github` |
+| Find out why a Word, Excel or PDF file is so large | `npx toochonky report.docx` |
+
+The [web app](https://aijacob.github.io/toochonky/) does all of this too: type the size, then drop the file.
 
 ## The same page at the same size
 
@@ -163,6 +179,27 @@ npx skills add aijacob/toochonky
 5. **Check.** PDF pages are drawn before and after with the engine inside Chrome, and compared for looks, colour and selectable text. If a page came out wrong, its pictures are treated more carefully and it starts over. If it still looks off, you are told which page to look at.
 
 ## Questions
+
+<details>
+<summary><b>How do I compress a PDF to 100 KB?</b></summary>
+
+Open the [web app](https://aijacob.github.io/toochonky/), type 100 KB and drop the PDF, or run `npx toochonky file.pdf 100kb`. The three page scan in this repository goes from 3.76 MB to 94 KB. If a file cannot get that small, you get the smallest version it could make, and it tells you so.
+
+</details>
+
+<details>
+<summary><b>How do I make a PowerPoint file smaller without losing quality?</b></summary>
+
+Most of a heavy deck is photos with far more pixels than the slide can show. toochonky resizes those to what is visible and leaves text, charts and animations alone, so the deck can still be edited. The sample deck goes from 6.61 MB to 967 KB with no difference you can see.
+
+</details>
+
+<details>
+<summary><b>Can I compress confidential files without uploading them?</b></summary>
+
+Yes. Everything runs on your device, in the browser and on the command line. After the first use the web app works with the internet switched off.
+
+</details>
 
 <details>
 <summary><b>Will it look worse?</b></summary>

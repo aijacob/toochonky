@@ -1,0 +1,21 @@
+# toochonky
+
+> Free, open source file compressor that makes a file fit an exact size limit. Runs in the browser or on the command line. Nothing is uploaded.
+
+- Reads PDF, PowerPoint, Word, Excel, OpenDocument, EPUB, JPG, PNG, WebP, HEIC, BMP, GIF, video, sound and zip.
+- Takes an exact limit (100 KB, 2 MB), a range (20-50 KB) or a place (email, Discord, GitHub, US visa form).
+- Shows what makes a file big, and compares the result with the original.
+- Office files stay editable. Text in PDFs stays selectable.
+- Cannot shrink videos inside a PowerPoint file, old .doc, .xls and .ppt files, TIFF, or animated PNG and WebP.
+
+## Use it
+
+- [Web app](https://aijacob.github.io/toochonky/): type the limit, drop the file. Works offline after the first use.
+- Command line: `npx toochonky deck.pptx 10mb` (Node 20.12 or newer, ffmpeg for video)
+- On a website: `<input type="file" data-fit="2mb">` with one script
+
+## More
+
+- [README](https://github.com/aijacob/toochonky#readme): all options, how it works, how it was tested
+- [Agent skill](https://github.com/aijacob/toochonky/blob/main/skills/toochonky/SKILL.md)
+- MIT licence, by [Athul Iyju Jacob](https://athuliyjujacob.com)

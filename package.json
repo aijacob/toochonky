@@ -1,7 +1,7 @@
 {
   "name": "toochonky",
   "version": "1.0.0",
-  "description": "Make any file fit the upload limit: PDF, PowerPoint, Word, Excel, photos, GIFs and video. Shows what makes it big, checks that it still looks right, and runs on your device.",
+  "description": "Compress a PDF, PowerPoint, Word or Excel file, photo, GIF or video to an exact size, in the browser or the terminal. Nothing is uploaded.",
   "type": "module",
   "bin": {
     "toochonky": "dist/cli.js"
@@ -42,6 +42,10 @@
     "upload-limit",
     "file-too-large",
     "compress-pdf",
+    "compress-pdf-to-100kb",
+    "file-compressor",
+    "compress-pptx",
+    "reduce-file-size",
     "pdf-compressor",
     "reduce-pdf-size",
     "pptx",
