@@ -1,0 +1,84 @@
+{
+  "name": "toochonky",
+  "version": "1.0.0",
+  "description": "Make any file fit the upload limit: PDF, PowerPoint, Word, Excel, photos, GIFs and video. Shows what makes it big, checks that it still looks right, and runs on your device.",
+  "type": "module",
+  "bin": {
+    "toochonky": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./types/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./dist/*": "./dist/*"
+  },
+  "types": "./types/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/toochonky.html",
+    "types",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "THIRD-PARTY.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.js",
+    "prepare": "node scripts/build.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "keywords": [
+    "compress",
+    "file-size",
+    "upload-limit",
+    "file-too-large",
+    "compress-pdf",
+    "pdf-compressor",
+    "reduce-pdf-size",
+    "pptx",
+    "powerpoint",
+    "docx",
+    "xlsx",
+    "image-compression",
+    "heic",
+    "jpeg",
+    "png",
+    "webp",
+    "gif",
+    "video-compression",
+    "mozjpeg",
+    "webassembly",
+    "wasm",
+    "cli",
+    "offline",
+    "privacy",
+    "agent-skill",
+    "browser"
+  ],
+  "author": "Athul Iyju Jacob <aijacob@oldport.ae> (https://athuliyjujacob.com)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aijacob/toochonky.git"
+  },
+  "bugs": "https://github.com/aijacob/toochonky/issues",
+  "homepage": "https://aijacob.github.io/toochonky/",
+  "devDependencies": {
+    "@embedpdf/pdfium": "2.15.1",
+    "@jsquash/jpeg": "1.6.0",
+    "@jsquash/webp": "1.5.0",
+    "@mediabunny/mp3-encoder": "1.66.8",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "libheif-js": "1.23.7",
+    "mediabunny": "1.66.8"
+  }
+}

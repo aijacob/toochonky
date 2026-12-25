@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>toochonky: make any file fit the upload limit</title>
+<meta name="description" content="Shrink a PDF, PowerPoint, photo, GIF or video to the size a website asks for, and see what made it so big. Free, no sign-up, nothing is uploaded.">
+<!--head-->
+<style>/*css*/</style>
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="./" aria-label="toochonky, start page"><span>too</span><b>chonky</b></a>
+  <nav aria-label="More">
+    <a href="#terminal">Command line</a>
+    <a href="#website">For your website</a>
+    <a href="https://github.com/aijacob/toochonky">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+  <form class="ask" id="ask" autocomplete="off">
+    <h1><span>Make it fit </span><span>under</span></h1>
+    <label class="slot" for="limit"><span class="sr">Upload limit</span><span class="ghost" aria-hidden="true" id="ghost">10 MB</span><input id="limit" type="text" inputmode="text" spellcheck="false" value="10 MB" aria-describedby="hint" enterkeyhint="go"></label>
+  </form>
+  <div class="picks" id="picks" role="group" aria-label="Common limits"></div>
+  <p class="hint" id="hint"></p>
+
+  <section class="stage" id="stage" aria-label="Your file"></section>
+  <p class="sr" id="live" role="status"></p>
+
+  <div class="under" id="under">
+    <p>Nothing is uploaded. Your files stay on this device.</p>
+  </div>
+</main>
+
+<div class="more">
+  <section aria-labelledby="how">
+    <h2 id="how">What happens to your file</h2>
+    <dl class="ways">
+      <div><dt>PDF</dt><dd>Scanned pages are split in two: sharp writing on top, soft paper behind it. Fonts are cut down to the letters in use. Old versions and hidden app data go. Then every page is compared with the original.</dd></div>
+      <div><dt>PowerPoint, Word, Excel</dt><dd>Pictures are resized to match how large they are shown. Text, charts, animations and formulas can still be edited.</dd></div>
+      <div><dt>Photos and screenshots</dt><dd>Quality goes down a little first, then the number of pixels. HEIC photos are saved as JPG, so every website takes them. Screenshots stay sharp.</dd></div>
+      <div><dt>GIF</dt><dd>Fewer colours, then fewer frames, then a smaller picture. Speed and looping stay the same.</dd></div>
+      <div><dt>Video and sound</dt><dd>Picture size and frame rate are chosen to suit the limit, so a long clip turns soft instead of blocky.</dd></div>
+      <div><dt>Zip</dt><dd>Everything inside gets smaller. Names and folders stay the same.</dd></div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="terminal">
+    <h2 id="terminal">On the command line</h2>
+    <p>Leave out the limit to see what makes a file big. Add one to make it fit. Needs Node 20.12 or newer, plus ffmpeg for video.</p>
+    <pre tabindex="0"><code>npx toochonky deck.pptx
+npx toochonky deck.pptx 10mb
+npx toochonky photos/ email --together</code></pre>
+  </section>
+
+  <section aria-labelledby="website">
+    <h2 id="website">On your own website</h2>
+    <p>Two lines, and your visitors stop seeing “file too large”. Whatever they pick is made to fit in their browser before your form sends it.</p>
+    <pre tabindex="0"><code>&lt;script src="https://cdn.jsdelivr.net/npm/toochonky@1/dist/fit.js"&gt;&lt;/script&gt;
+&lt;input type="file" data-fit="2mb"&gt;</code></pre>
+  </section>
+
+  <section aria-labelledby="ask-us">
+    <h2 id="ask-us">Good to know</h2>
+    <details><summary>Will it look worse?</summary><p>Often not. Most heavy files hold far more detail than a page or a slide can show, and that goes first. When a limit is so tight that it does show, the result says so, and you can compare both versions before you download.</p></details>
+    <details><summary>Can I use it for private documents?</summary><p>Yes. The work happens inside this browser tab, and the page’s own security policy stops it from sending anything to another server. It also works without internet once it has been open for a while.</p></details>
+    <details><summary>Which limits can I type?</summary><p>Any size, such as 2 MB, 350 KB or 1.5 MB. Upload forms that ask for a range work too: type 20-50 KB. Some sites count a megabyte as 1,000,000 bytes and some as 1,048,576. This tool aims for the smaller one, so the file passes on both.</p></details>
+    <details><summary>Why is 18 MB the limit for email?</summary><p>Gmail and Outlook.com stop at 25 MB for a message. Files grow by about a third on their way through email, so 18 MB is the most that arrives.</p></details>
+    <details><summary>What can it not do?</summary><p>It cannot open files locked with a password, and it does not make embedded videos in a deck smaller. Very long videos are better on the command line. Making a signed PDF smaller breaks the signature, so it asks first.</p></details>
+  </section>
+</div>
+
+<footer>
+  <p>Free and open source, by <a href="https://github.com/aijacob">Athul Iyju Jacob</a> at Old Port. <a href="https://github.com/aijacob/toochonky">Code and licence</a></p>
+</footer>
+<!--script-->
+</body>
+</html>
