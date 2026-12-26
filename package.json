@@ -1,6 +1,6 @@
 {
   "name": "toochonky",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Compress a PDF, PowerPoint, Word or Excel file, photo, GIF or video to an exact size, in the browser or the terminal. Nothing is uploaded.",
   "type": "module",
   "bin": {
