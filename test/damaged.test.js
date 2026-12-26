@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { explain, shrink } from '../src/index.js';
 import { Zip } from '../src/zip.js';
 import { file, sample } from './tools.js';
-import { parseXml, serialize } from '../src/xml.js';
+import { entries, parseXml, serialize } from '../src/xml.js';
 
 const KNOWN = ['damaged', 'locked', 'restricted', 'signed', 'unsupported', 'too-big', 'too-long', 'old', 'empty'];
 const random = (seed) => () => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 8) / 2 ** 24;
@@ -53,4 +53,14 @@ test('a small file that is broken at the end cannot keep it busy', () => {
     assert.equal(root.children[0].children[0].children[0].text, 'Total 5');
     assert.equal(serialize(root), src, junk);
   }
+});
+test('parts nested without end are refused with a clear message', () => {
+  assert.throws(() => parseXml('<a>'.repeat(100_000)), { code: 'damaged' });
+  const ok = `${'<a>'.repeat(900)}5${'</a>'.repeat(900)}`;
+  assert.equal(serialize(parseXml(ok)), ok);
+});
+test('unfinished entries in a list file are read once', () => {
+  const t = Date.now();
+  entries('<Override PartName="a" '.repeat(20_000), 'Override', () => '');
+  assert.ok(Date.now() - t < 5_000);
 });

@@ -23,7 +23,7 @@ function ruler(usual, odd) {
 
 export function readRels(zip, part) {
   const raw = zip.get(relsPath(part)), map = new Map();
-  if (raw) for (const m of decodeXml(raw).matchAll(/<(?:\w+:)?Relationship\s((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
+  if (raw) for (const m of decodeXml(raw).matchAll(/<(?:\w+:)?Relationship\s((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g)) {
     const id = attr(m[1], 'Id'), target = attr(m[1], 'Target'), type = attr(m[1], 'Type') ?? '';
     if (id && target && attr(m[1], 'TargetMode') !== 'External') map.set(id, { part: resolvePath(part, target), type: type.slice(type.lastIndexOf('/') + 1) });
   }
@@ -53,11 +53,11 @@ export function openOffice(bytes) {
       const raw = zip.get(f);
       if (!raw) continue;
       // Cropping is stored in centimetres of the picture's own size, and patterns repeat at that size. Both would shift with fewer pixels
-      const text = decodeXml(raw), href = (t) => attr(t, 'xlink:href')?.replace(/^\.\//, ''), cropped = new Set([...text.matchAll(/<style:style\s([^>]*)>(?:(?!<\/style:style>)[\s\S])*?fo:clip="rect\(([^)]*)\)"/g)].filter((m) => /[1-9]/.test(m[2].replace(/[a-z]+/g, ''))).map((m) => attr(m[1], 'style:name')));
-      for (const m of text.matchAll(/<(?:draw:fill-image|style:background-image)\s([^>]*)>/g)) if (href(m[1])) tiled.add(zip.key(href(m[1])) ?? href(m[1]));
-      for (const m of text.matchAll(/<draw:frame\s([^>]*)>\s*(?:<[^>]*>\s*)?<draw:image\s([^>]*)>/g)) if (href(m[2]) && [attr(m[1], 'draw:style-name'), attr(m[1], 'presentation:style-name')].some((n) => cropped.has(n))) tiled.add(zip.key(href(m[2])) ?? href(m[2]));
+      const text = decodeXml(raw), href = (t) => attr(t, 'xlink:href')?.replace(/^\.\//, ''), cropped = new Set([...text.matchAll(/<style:style\s([^<>]*)>(?:(?!<\/?style:style\b)[\s\S])*?fo:clip="rect\(([^)]*)\)"/g)].filter((m) => /[1-9]/.test(m[2].replace(/[a-z]+/g, ''))).map((m) => attr(m[1], 'style:name')));
+      for (const m of text.matchAll(/<(?:draw:fill-image|style:background-image)\s([^<>]*)>/g)) if (href(m[1])) tiled.add(zip.key(href(m[1])) ?? href(m[1]));
+      for (const m of text.matchAll(/<draw:frame\s([^<>]*)>\s*(?:<[^<>]*>\s*)?<draw:image\s([^<>]*)>/g)) if (href(m[2]) && [attr(m[1], 'draw:style-name'), attr(m[1], 'presentation:style-name')].some((n) => cropped.has(n))) tiled.add(zip.key(href(m[2])) ?? href(m[2]));
       const len = (s) => { const m = /^([\d.]+)(cm|mm|in|pt|px)?/.exec(s ?? ''); return m ? parseFloat(m[1]) / { cm: 2.54, mm: 25.4, in: 1, pt: 72, px: 96 }[m[2] ?? 'cm'] : 0; };
-      for (const m of text.matchAll(/<draw:frame\s([^>]*)>\s*(?:<[^>]*>\s*)?<draw:image\s([^>]*)>/g)) show(href(m[2]), len(attr(m[1], 'svg:width')), len(attr(m[1], 'svg:height')));
+      for (const m of text.matchAll(/<draw:frame\s([^<>]*)>\s*(?:<[^<>]*>\s*)?<draw:image\s([^<>]*)>/g)) show(href(m[2]), len(attr(m[1], 'svg:width')), len(attr(m[1], 'svg:height')));
     }
     return { zip, kind, shown, where, used, tiled, rels: new Map(), slides: [] };
   }
@@ -80,9 +80,9 @@ export function openOffice(bytes) {
   const slides = [];
   let page = { w: 13.333, h: 7.5 };
   if (kind === 'pptx') {
-    const src = decodeXml(zip.get('ppt/presentation.xml')), r = rels.get(zip.key('ppt/presentation.xml')) ?? new Map(), size = /<p:sldSz\s([^>]*)>/.exec(src);
+    const src = decodeXml(zip.get('ppt/presentation.xml')), r = rels.get(zip.key('ppt/presentation.xml')) ?? new Map(), size = /<p:sldSz\s([^<>]*)>/.exec(src);
     if (size) page = { w: attr(size[1], 'cx') / EMU, h: attr(size[1], 'cy') / EMU };
-    for (const m of src.matchAll(/<p:sldId\s([^>]*)>/g)) { const t = r.get(attr(m[1], 'r:id')); if (t) slides.push(zip.key(t.part)); }
+    for (const m of src.matchAll(/<p:sldId\s([^<>]*)>/g)) { const t = r.get(attr(m[1], 'r:id')); if (t) slides.push(zip.key(t.part)); }
   }
   const label = (part) => {
     const i = slides.indexOf(part);
@@ -97,7 +97,7 @@ export function openOffice(bytes) {
   };
   let sheets = null;
   const sheetName = (part) => {
-    if (!sheets) { sheets = new Map(); const wb = zip.get('xl/workbook.xml'), r = rels.get(zip.key('xl/workbook.xml') ?? '') ?? new Map(); if (wb) for (const m of decodeXml(wb).matchAll(/<(?:\w+:)?sheet\s([^>]*)>/g)) { const t = r.get(attr(m[1], 'r:id')); if (t) sheets.set(zip.key(t.part), attr(m[1], 'name')); } }
+    if (!sheets) { sheets = new Map(); const wb = zip.get('xl/workbook.xml'), r = rels.get(zip.key('xl/workbook.xml') ?? '') ?? new Map(); if (wb) for (const m of decodeXml(wb).matchAll(/<(?:\w+:)?sheet\s([^<>]*)>/g)) { const t = r.get(attr(m[1], 'r:id')); if (t) sheets.set(zip.key(t.part), attr(m[1], 'name')); } }
     return sheets.has(part) ? `sheet "${sheets.get(part)}"` : 'a sheet';
   };
 
@@ -106,11 +106,11 @@ export function openOffice(bytes) {
   const grids = new Map(), num = (s, k) => parseFloat(attr(s, k) ?? '') || 0;
   const grid = (sheet) => {
     if (!grids.has(sheet)) {
-      const raw = zip.get(sheet), src = raw && raw.length < 3e7 ? decodeXml(raw) : '', f = /<(?:\w+:)?sheetFormatPr\s([^>]*)>/.exec(src)?.[1] ?? '', off = (s) => /^(1|true)$/.test(attr(s, 'hidden') ?? '');
+      const raw = zip.get(sheet), src = raw && raw.length < 3e7 ? decodeXml(raw) : '', f = /<(?:\w+:)?sheetFormatPr\s([^<>]*)>/.exec(src)?.[1] ?? '', off = (s) => /^(1|true)$/.test(attr(s, 'hidden') ?? '');
       const wide = (chars) => Math.trunc(((256 * chars + 18) / 256) * 7) / 96, col = num(f, 'defaultColWidth') ? wide(num(f, 'defaultColWidth')) : (Math.ceil(((num(f, 'baseColWidth') || 8) * 7 + 5) / 8) * 8) / 96, row = (num(f, 'defaultRowHeight') || 15) / 72;
       grids.set(sheet, {
-        x: ruler(col, [...src.matchAll(/<(?:\w+:)?col\s([^>]*)>/g)].map(([, c]) => ({ a: num(c, 'min') - 1, b: num(c, 'max'), size: off(c) ? 0 : attr(c, 'width') ? wide(num(c, 'width')) : col }))),
-        y: ruler(row, [...src.matchAll(/<(?:\w+:)?row\s([^>]*\s?(?:ht|hidden)="[^>]*)>/g)].filter(([, c]) => num(c, 'r')).map(([, c]) => ({ a: num(c, 'r') - 1, b: num(c, 'r'), size: off(c) ? 0 : attr(c, 'ht') ? num(c, 'ht') / 72 : row }))),
+        x: ruler(col, [...src.matchAll(/<(?:\w+:)?col\s([^<>]*)>/g)].map(([, c]) => ({ a: num(c, 'min') - 1, b: num(c, 'max'), size: off(c) ? 0 : attr(c, 'width') ? wide(num(c, 'width')) : col }))),
+        y: ruler(row, [...src.matchAll(/<(?:\w+:)?row\s([^<>]*\s?(?:ht|hidden)="[^<>]*)>/g)].filter(([, c]) => num(c, 'r')).map(([, c]) => ({ a: num(c, 'r') - 1, b: num(c, 'r'), size: off(c) ? 0 : attr(c, 'ht') ? num(c, 'ht') / 72 : row }))),
       });
     }
     return grids.get(sheet);

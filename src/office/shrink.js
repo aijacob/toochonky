@@ -79,7 +79,7 @@ function renamePart(o, from, to, type) {
   const e = ext(to), ct = decodeXml(zip.get(TYPES));
   let next = entries(ct, 'Override', (m) => (partName(m) === from.toLowerCase() ? '' : m)), known = false;
   entries(next, 'Default', (m) => { known ||= (attr(m, 'Extension') ?? '').toLowerCase() === e; return m; });
-  if (!known) next = next.replace(/<((?:\w+:)?)Types(?:\s[^>]*)?>/, (m, p) => `${m}<${p}Default Extension="${e}" ContentType="${type}"/>`); // twice the same kind would make Office call the file damaged
+  if (!known) next = next.replace(/<((?:\w+:)?)Types(?:\s[^<>]*)?>/, (m, p) => `${m}<${p}Default Extension="${e}" ContentType="${type}"/>`); // twice the same kind would make Office call the file damaged
   if (next !== ct) zip.set(TYPES, next);
 }
 
