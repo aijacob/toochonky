@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/aijacob/toochonky/actions/workflows/ci.yml"><img src="https://github.com/aijacob/toochonky/actions/workflows/ci.yml/badge.svg?branch=main" alt="Test status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3a0519" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-3a0519" alt="Apache 2.0 licence"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_dependencies-0-3a0519" alt="No runtime dependencies"></a>
 </p>
 
@@ -275,4 +275,10 @@ If toochonky got your file through, a star helps the next person find it.
 
 ## Licence
 
-[MIT](LICENSE). Made by [Athul Iyju Jacob](https://athuliyjujacob.com). It stands on the work of others, above all PDFium, MozJPEG, libwebp, libheif and Mediabunny. Their licences are in [THIRD-PARTY.md](THIRD-PARTY.md). The pictures in the samples were rendered for this project.
+[Apache 2.0](LICENSE). Made by [Athul Iyju Jacob](https://athuliyjujacob.com). It stands on the work of others, above all PDFium, MozJPEG, libwebp, libheif and Mediabunny. Their licences are in [THIRD-PARTY.md](THIRD-PARTY.md). The pictures in the samples were rendered for this project.
+
+**Using toochonky in your own project?** If you share it or something built on it, keep the [NOTICE](https://github.com/aijacob/toochonky/blob/main/NOTICE) file with it, as the licence asks. A visible credit is optional and always welcome:
+
+```md
+[![Made with toochonky](https://img.shields.io/badge/made_with-toochonky-3a0519)](https://github.com/aijacob/toochonky)
+```

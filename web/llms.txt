@@ -18,4 +18,4 @@
 
 - [README](https://github.com/aijacob/toochonky#readme): all options, how it works, how it was tested
 - [Agent skill](https://github.com/aijacob/toochonky/blob/main/skills/toochonky/SKILL.md)
-- MIT licence, by [Athul Iyju Jacob](https://athuliyjujacob.com)
+- Apache 2.0 licence, by [Athul Iyju Jacob](https://athuliyjujacob.com)
