@@ -15,14 +15,16 @@ export const escapeXml = (s) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>':
 const TOKEN = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<![^>]*(?:>|$)|<\/([^\s<>]+)\s*>|<([^\s/<>]+)((?:[^<>"']|"[^"<]*"|'[^'<]*')*?)(\/?)>|[^<]+|</g;
 
 const MAX_NODES = 5e6; // a 500 page book has about 300,000
+const MAX_DEPTH = 1000; // real documents stay under 100
 
 export const parseXml = (src) => {
-  const root = { name: '#root', attrs: '', children: [], parent: null };
+  const root = { name: '#root', attrs: '', children: [], parent: null, depth: 0 };
   let cur = root, count = 0;
   for (const m of src.matchAll(TOKEN)) {
     if (++count > MAX_NODES) throw new TooBig('This file has too many parts');
     if (m[2]) {
-      const el = { name: m[2], attrs: m[3], children: [], parent: cur };
+      const el = { name: m[2], attrs: m[3], children: [], parent: cur, depth: cur.depth + 1 };
+      if (el.depth > MAX_DEPTH) throw Object.assign(new Error('This file is damaged: its parts are nested without end'), { code: 'damaged' });
       cur.children.push(el);
       if (!m[4]) cur = el;
     } else if (m[1]) {
@@ -54,7 +56,7 @@ export const dropAttr = (attrs, pattern) =>
   attrs.replace(new RegExp(`\\s(?:${pattern})\\s*=\\s*(?:"[^"]*"|'[^']*')`, 'g'), '');
 
 /** Goes over the entries of a list file, like relationships, as text. Works whatever quotes and spacing its writer used. */
-export const entries = (src, tag, fn) => src.replace(new RegExp(`<(?:\\w+:)?${tag}\\s(?:[^>"']|"[^"]*"|'[^']*')*>(?:\\s*</(?:\\w+:)?${tag}\\s*>)?`, 'g'), (m) => fn(m));
+export const entries = (src, tag, fn) => src.replace(new RegExp(`<(?:\\w+:)?${tag}\\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*>(?:\\s*</(?:\\w+:)?${tag}\\s*>)?`, 'g'), (m) => fn(m));
 export const setAttr = (el, name, value) => el.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"[^"]*"|'[^']*')`), (_, a) => `${a}"${escapeXml(value)}"`);
 
 export const local = (n) => (n.name ? n.name.slice(n.name.indexOf(':') + 1) : '');

@@ -1,5 +1,5 @@
 // Keeps the page working without internet, and receives files shared from other apps on a phone.
-const V = '2cf7cac069', KEEP = `toochonky-${V}`, FILES = ['./', `worker.js?v=${V}`, 'manifest.webmanifest', 'icon-192.png', 'samples/deck.jpg', 'samples/scan.jpg'];
+const V = '3023f9c69e', KEEP = `toochonky-${V}`, FILES = ['./', `worker.js?v=${V}`, 'manifest.webmanifest', 'icon-192.png', 'samples/deck.jpg', 'samples/scan.jpg'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(KEEP).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k.startsWith('toochonky-') && k !== KEEP && k !== 'toochonky-shared').map((k) => caches.delete(k)))).then(() => self.clients.claim())));
