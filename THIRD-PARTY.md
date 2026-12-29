@@ -1,6 +1,6 @@
 # Third-party parts
 
-toochonky itself is under the [MIT licence](LICENSE). The built web page and the npm package contain these parts, unchanged unless noted. The full texts are in [`licenses/`](licenses).
+toochonky itself is under the [Apache 2.0 licence](LICENSE). The built web page and the npm package contain these parts, unchanged unless noted. The full texts are in [`licenses/`](licenses).
 
 | Part | What it does here | Licence |
 | --- | --- | --- |
